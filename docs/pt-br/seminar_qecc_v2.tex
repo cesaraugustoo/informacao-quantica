@@ -1,0 +1,309 @@
+% !TeX program = pdflatex
+% Compilar duas vezes com pdflatex para resolver referências cruzadas.
+% Versão compacta e didática de docs/pt-br/seminar_qecc.tex para graduação (~6 páginas).
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern,microtype}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,tabularx}
+\usepackage{hyperref}
+\hypersetup{
+  hidelinks,
+  pdftitle={Códigos de Correção de Erros Quânticos (Versão Didática)}
+}
+
+\newcommand{\ket}[1]{\lvert #1\rangle}
+\newcommand{\bra}[1]{\langle #1\rvert}
+\newcommand{\braket}[2]{\langle #1\mid #2\rangle}
+\newcommand{\mel}[3]{\langle #1\rvert #2\lvert #3\rangle}
+\newcommand{\proj}[1]{\ket{#1}\!\bra{#1}}
+\newcommand{\pauli}[1]{\mathsf{#1}}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{\nolinkurl{#1}}}
+\DeclareMathOperator{\Tr}{Tr}
+
+\setlength{\emergencystretch}{2em}
+
+\title{Códigos de Correção de Erros Quânticos:\\[.3em]
+  \large Fundamentos, formalismo estabilizador e avanços recentes}
+\author{César Augusto Gomes de Souza\\
+11202130071
+\and
+Fernanda Café Gonçalves\\
+11202420257
+\and
+Pedro
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Proteger informação quântica contra a decoerência (perda de coerência pela interação com o ambiente) e erros de controle é indispensável para a computação quântica tolerante a falhas. Ao contrário da correção de erros clássica, códigos quânticos precisam contornar o teorema da não clonagem, erros contínuos e o colapso projetivo de medições diretas. Este texto apresenta, de forma rigorosa e autocontida, os fundamentos da correção de erros quânticos (QECC): discretização na base de Pauli e condições de Knill--Laflamme; códigos de 3 qubits (\emph{bit-flip} e \emph{phase-flip}) e sua síntese no código perfeito $[[5,1,3]]$; extração não destrutiva de síndromes via qubits auxiliares (\emph{ancillas}) e estabilizadores; e avanços recentes em \emph{surface codes}, átomos neutros, códigos qLDPC e \emph{cat qubits}. Demonstrações estendidas, tabelas completas de síndromes e simulações numéricas acompanham este documento em um Jupyter Notebook complementar.
+
+\smallskip
+\noindent\textbf{Palavras-chave:} correção de erros quânticos; formalismo estabilizador; condições de Knill--Laflamme; extração de síndrome; computação quântica tolerante a falhas.
+\end{abstract}
+
+\section{Desafios fundamentais da correção de erros quânticos}
+
+A correção de erros clássica (ECC) apoia-se em três pilares: copiar um bit $b\in\{0,1\}$ em bits redundantes ($b\mapsto bbb$), modelar o ruído como inversões discretas $0\leftrightarrow 1$ (soma módulo~2 em $\mathbb{F}_2=\{0,1\}$) e ler diretamente os bits recebidos para verificar paridades ou votar por maioria.
+
+Na mecânica quântica, usando a notação de Dirac, o estado puro de um qubit é um vetor coluna unitário (\emph{ket}) $\ket{\psi}=\alpha\ket{0}+\beta\ket{1}=(\alpha,\beta)^\mathsf{T}\in\mathbb{C}^2$, na base computacional $\ket{0}=(1,0)^\mathsf{T}$ e $\ket{1}=(0,1)^\mathsf{T}$, com amplitudes $\alpha,\beta\in\mathbb{C}$ normalizadas por $|\alpha|^2+|\beta|^2=1$. Seu vetor linha conjugado transposto (\emph{bra}) é $\bra{\psi}=\ket{\psi}^\dagger=(\alpha^*,\beta^*)$, onde $M^\dagger=(M^*)^\mathsf{T}$ é a adjunta. O produto interno entre $\ket{\psi}$ e $\ket{\phi}=(\gamma,\delta)^\mathsf{T}$ é o escalar $\braket{\psi}{\phi}=\alpha^*\gamma+\beta^*\delta$; os vetores são \emph{ortogonais} se $\braket{\psi}{\phi}=0$. Nessa estrutura, cada pilar da ECC clássica falha \cite{nielsen,shor,terhal}.
+
+\subsection{Teorema da não clonagem (\emph{no-cloning})}
+
+Dois qubits $A$ e $B$ são descritos em $\mathcal{H}_A\otimes\mathcal{H}_B\cong\mathbb{C}^4$ pelo \emph{produto tensorial} $\otimes$ (abreviando $\ket{00}\equiv\ket{0}\otimes\ket{0}$), cujo produto interno se fatora: $(\bra{\psi}_A\bra{\phi}_B)(\ket{\psi'}_A\ket{\phi'}_B)=\braket{\psi}{\psi'}\braket{\phi}{\phi'}$. Toda evolução fechada é um operador \emph{unitário} $U$ ($U^\dagger U=I$), que preserva produtos internos ($\mel{u}{U^\dagger U}{v}=\braket{u}{v}$).
+
+Pelo teorema da não clonagem de Wootters--Zurek--Dieks \cite{wootters,dieks}, não existe unitário $U$ em $\mathcal{H}_A\otimes\mathcal{H}_B$, com estado auxiliar fixo $\ket{0}_B$, tal que
+\begin{equation}
+U(\ket{\psi}_A\otimes\ket{0}_B)=\ket{\psi}_A\otimes\ket{\psi}_B
+\end{equation}
+para todo $\ket{\psi}$. De fato, se $U$ clonasse dois estados $\ket{\psi}$ e $\ket{\phi}$, a unitariedade e $\braket{0}{0}=1$ imporiam
+\[\braket{\psi}{\phi}=\braket{\psi}{\phi}\braket{0}{0}
+=\bigl(\bra{\psi}_A\bra{0}_B\bigr)U^\dagger U\bigl(\ket{\phi}_A\ket{0}_B\bigr)
+=\bigl(\bra{\psi}_A\bra{\psi}_B\bigr)\bigl(\ket{\phi}_A\ket{\phi}_B\bigr)
+=\braket{\psi}{\phi}^2.\]
+Como $z=z^2\iff z(z-1)=0$, tomando o módulo obtém-se $|\braket{\psi}{\phi}|\in\{0,1\}$: só é possível clonar estados ortogonais ($|\braket{\psi}{\phi}|=0$) ou idênticos a menos de fase global ($\ket{\phi}=e^{i\varphi}\ket{\psi}$, fisicamente inobservável). Pela \emph{linearidade} de $U$, uma porta que copia a base ($\ket{00}\mapsto\ket{00}$, $\ket{10}\mapsto\ket{11}$) leva $(\alpha\ket{0}+\beta\ket{1})\ket{0}=\alpha\ket{00}+\beta\ket{10}$ a $\alpha U\ket{00}+\beta U\ket{10}=\alpha\ket{00}+\beta\ket{11}$ --- um estado \emph{emaranhado} (não fatorável quando $\alpha,\beta\neq 0$), distinto do clone $\ket{\psi}\otimes\ket{\psi}=\alpha^2\ket{00}+\alpha\beta(\ket{01}+\ket{10})+\beta^2\ket{11}$, que é quadrático em $(\alpha,\beta)$.
+
+Logo, códigos quânticos não replicam estados (\emph{fan-out}): escolhem dois vetores ortonormais $\ket{0_L},\ket{1_L}\in(\mathbb{C}^2)^{\otimes n}\cong\mathbb{C}^{2^n}$ e distribuem a informação lógica nesse subespaço emaranhado:
+\begin{equation}
+\alpha\ket{0}+\beta\ket{1}\longmapsto\alpha\ket{0_L}+\beta\ket{1_L}.
+\end{equation}
+
+\subsection{Erros contínuos (\emph{bit-flip}, \emph{phase-flip} e canais CPTP)}
+
+A menos de fase global, qualquer estado puro de um qubit escreve-se como $\cos(\vartheta/2)\ket{0}+e^{i\varphi}\sin(\vartheta/2)\ket{1}$, correspondendo a um ponto na esfera unitária $S^2\subset\mathbb{R}^3$ (\emph{esfera de Bloch}). Os operadores elementares são a identidade $I$ e as \emph{matrizes de Pauli} $\vec{\sigma}=(X,Y,Z)$:
+\[I=\begin{pmatrix}1&0\\0&1\end{pmatrix},\qquad
+X=\begin{pmatrix}0&1\\1&0\end{pmatrix},\qquad
+Y=\begin{pmatrix}0&-i\\i&0\end{pmatrix},\qquad
+Z=\begin{pmatrix}1&0\\0&-1\end{pmatrix}.\]
+Em $\alpha\ket{0}+\beta\ket{1}$, $X$ troca as amplitudes ($\beta\ket{0}+\alpha\ket{1}$, \emph{bit-flip}), $Z$ inverte o sinal relativo ($\alpha\ket{0}-\beta\ket{1}$, \emph{phase-flip}) e $Y=iXZ$ combina ambos ($-i\beta\ket{0}+i\alpha\ket{1}$). Todas são \emph{hermitianas} ($P^\dagger=P$, autovalores reais) e \emph{involuções} ($P^2=I$, autovalores $\pm 1$), e duas distintas em $\{X,Y,Z\}$ \emph{anticomutam} ($PQ=-QP$).
+
+A menos de fase global, todo erro unitário local pertence ao grupo $SU(2)$ (matrizes unitárias $2\times 2$ com determinante $+1$), gerando rotações contínuas de ângulo $\theta\in[0,4\pi)$ e eixo unitário $\hat{n}=(n_x,n_y,n_z)\in S^2$:
+\begin{equation}
+U(\theta,\hat{n})=\exp\!\left(-i\frac{\theta}{2}\hat{n}\cdot\vec{\sigma}\right)
+=\cos\!\left(\frac{\theta}{2}\right)I-i\sin\!\left(\frac{\theta}{2}\right)(n_x X+n_y Y+n_z Z).
+\label{eq:su2}
+\end{equation}
+A segunda igualdade segue da série de Taylor de $\exp$ usando $(\hat{n}\cdot\vec{\sigma})^2=(n_x^2+n_y^2+n_z^2)I=I$ (análogo matricial de $e^{-i\alpha}=\cos\alpha-i\sin\alpha$). Esse espectro abrange $X,Y,Z$ (para $\theta=\pi$, a menos da fase global $-i$) e pequenas sobre-rotações coerentes ($\theta\ll 1$) acumuláveis no circuito.
+
+Quando há ruído ambiental ou incerteza estatística, descreve-se uma mistura $\{p_j,\ket{\psi_j}\}$ ($p_j\ge 0$, $\sum_j p_j=1$) pelo \emph{operador densidade} $\rho=\sum_j p_j\proj{\psi_j}$, onde o produto externo $\proj{\psi}=\ket{\psi}\bra{\psi}$ traz na diagonal as populações ($|\alpha|^2,|\beta|^2$) e fora dela a \emph{coerência} de fase ($\alpha\beta^*,\alpha^*\beta$). A evolução mais geral de um sistema aberto é um canal completamente positivo e preservador de traço (CPTP) \cite{nielsen}, dado por \emph{operadores de Kraus} $\{E_k\}$:
+\begin{equation}
+\mathcal{E}(\rho)=\sum_k E_k\rho E_k^\dagger,\qquad \sum_k E_k^\dagger E_k=I.
+\end{equation}
+Preservar o traço ($\Tr\mathcal{E}(\rho)=\Tr\rho=1$, sendo $\Tr M=\sum_i M_{ii}$) conserva a soma das probabilidades; a positividade completa mantém probabilidades não negativas mesmo quando $\mathcal{E}$ atua em parte de um sistema emaranhado. Por exemplo, o canal \emph{bit-flip} de probabilidade $p$ usa $E_0=\sqrt{1-p}\,I$ e $E_1=\sqrt{p}\,X$. Como o erro é contínuo, não se pode estimar $(\theta,\hat{n})$ diretamente no qubit de dados para subtraí-lo sem perturbá-lo.
+
+\subsection{Colapso projetivo sob medição direta}
+
+Na ECC clássica, ler os bits não altera a mensagem. Em $\ket{\psi_L}=\alpha\ket{000}+\beta\ket{111}$, porém, medir qualquer qubit na base computacional projeta o sistema em $\ket{000}$ (probabilidade $|\alpha|^2$) ou $\ket{111}$ ($|\beta|^2$), zerando os termos de coerência $\alpha\beta^*\ket{000}\bra{111}$ e $\alpha^*\beta\ket{111}\bra{000}$ da matriz densidade média. Logo, um protocolo de QECC precisa diagnosticar o erro sem revelar nada sobre $\alpha$ e $\beta$ (Tabela~\ref{tab:ecc-vs-qecc}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Principais diferenças entre a correção de erros clássica e a quântica.}\label{tab:ecc-vs-qecc}
+\begin{tabularx}{\linewidth}{@{}p{.22\linewidth}XX@{}}
+\toprule
+Aspecto & ECC clássica & QECC \\\midrule
+Redundância & Cópia direta ($b\mapsto bbb$) & Codificação em subespaço emaranhado (não clonagem) \\
+Natureza dos erros & Inversões discretas em $\mathbb{F}_2^n$ & Rotações contínuas em $SU(2)$ e canais CPTP \\
+Diagnóstico & Leitura direta dos bits e paridade & Medição indireta de estabilizadores via \emph{ancillas} \\
+Medição direta & Preserva o bit lido & Provoca colapso projetivo e perda de coerência \\\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Discretização de erros e condições de Knill--Laflamme}
+
+\subsection{Expansão na base de Pauli e discretização projetiva}
+
+O espaço $\mathbb{C}^{2\times 2}$ das matrizes $2\times 2$ tem dimensão~4 e admite o \emph{produto interno de Hilbert--Schmidt} $\langle A,B\rangle_{\mathrm{HS}}=\Tr(A^\dagger B)$. Como cada Pauli $P\in\{I,X,Y,Z\}$ satisfaz $P^\dagger=P$, $\Tr(P^2)=\Tr(I)=2$ e $\Tr(PQ)=0$ para $P\neq Q$ (pois $X,Y,Z$ têm traço nulo e o produto de duas distintas é proporcional à terceira), $\{I,X,Y,Z\}$ forma uma \emph{base ortogonal} de $\mathbb{C}^{2\times 2}$. Assim, todo operador de Kraus de um qubit expande-se como \cite{nielsen,gottesman}
+\begin{equation}
+E_k = c_{k,I}I + c_{k,X}X + c_{k,Y}Y + c_{k,Z}Z,\qquad c_{k,P}=\frac{1}{2}\Tr(PE_k),
+\end{equation}
+onde $c_{k,P}$ surge multiplicando à esquerda por $P$ e tomando o traço ($\Tr(PE_k)=2c_{k,P}$; na Eq.~\eqref{eq:su2}, essa decomposição já aparece explícita). Para $n$ qubits, as $4^n$ \emph{cadeias de Pauli} em $\{I,X,Y,Z\}^{\otimes n}$ (produtos tensoriais abreviados sem $\otimes$, como $\pauli{XZI}$) formam uma base de $\mathbb{C}^{2^n\times 2^n}$. Um erro contínuo gera, portanto, uma superposição de erros discretos de Pauli:
+\begin{equation}
+E_k\ket{\psi_L}=\sum_{P} c_{k,P}\, P\ket{\psi_L}.
+\label{eq:pauli-superpos}
+\end{equation}
+
+Considere, por exemplo, uma pequena rotação em torno de $\hat{x}=(1,0,0)$ no qubit~0: $U_0(\theta,\hat{x})\ket{\psi_L}=\cos(\theta/2)\ket{\psi_L}-i\sin(\theta/2)X_0\ket{\psi_L}$. Medindo a síndrome, o estado é projetado em um dos subespaços ortogonais do código: obtém-se $\ket{\psi_L}$ (sem erro) com probabilidade $\cos^2(\theta/2)$, ou $X_0\ket{\psi_L}$ (erro \emph{discreto} $X_0$, a menos da fase global $-i$) com probabilidade $\sin^2(\theta/2)$, revertido exatamente por $X_0$. Em geral, se o código corrige o conjunto discreto de Paulis na Eq.~\eqref{eq:pauli-superpos}, o colapso da medição seleciona um ramo de Pauli definido (ou uma classe \emph{degenerada} com ação equivalente no código). A discretização decorre da própria medição de síndrome --- não supõe que o ruído físico ocorra como saltos discretos \cite{gottesman,knill}.
+
+\subsection{Condições formais de Knill--Laflamme}
+
+Seja $\mathcal{C}\subset\mathcal{H}$ um subespaço de código de dimensão $2^k$ com base ortonormal $\{\ket{i_L}\}$ e \emph{projetor ortogonal} $P_C=\sum_i\proj{i_L}$ ($P_C^2=P_C=P_C^\dagger$, que preserva vetores em $\mathcal{C}$ e anula vetores ortogonais). Dado um canal $\mathcal{E}$ com operadores de Kraus $\{E_a\}$, Knill e Laflamme \cite{knill} provaram que existe um canal de recuperação CPTP $\mathcal{R}$ com $(\mathcal{R}\circ\mathcal{E})(\rho)=\rho$ para todo $\rho$ em $\mathcal{C}$ se, e somente se,
+\begin{equation}
+\mel{i_L}{E_a^\dagger E_b}{j_L}=C_{ab}\,\delta_{ij}
+\qquad\Longleftrightarrow\qquad
+P_C E_a^\dagger E_b P_C = C_{ab}\,P_C,
+\label{eq:kl}
+\end{equation}
+em que $\delta_{ij}$ é o delta de Kronecker ($1$ se $i=j$, $0$ se $i\neq j$) e $C=(C_{ab})$ é uma matriz hermitiana ($C_{ba}=C_{ab}^*$) \emph{independente} de $i$ e $j$. (A equivalência segue de expandir $P_C=\sum_i\proj{i_L}$.)
+
+Visto que $\mel{i_L}{E_a^\dagger E_b}{j_L}=(E_a\ket{i_L})^\dagger(E_b\ket{j_L})$ é o produto interno entre duas palavras-código corrompidas, a interpretação física é imediata:
+\begin{itemize}
+\item Para $i\neq j$, $\mel{i_L}{E_a^\dagger E_b}{j_L}=0$ garante que palavras-código distintas permaneçam ortogonais após erros, evitando confundi-las.
+\item Para $i=j$, $\mel{i_L}{E_a^\dagger E_b}{i_L}=C_{ab}$ independente de $i$ assegura que o ambiente (e a medição de síndrome) não extrai informação sobre o estado lógico $(\alpha,\beta)$.
+\end{itemize}
+Quando $C$ é diagonal invertível (em particular, $C_{ab}=\delta_{ab}$ para erros unitários de Pauli), erros distintos mapeiam $\mathcal{C}$ em subespaços mutuamente ortogonais (código \emph{não degenerado}); para $C$ hermitiana geral, sua diagonalização redefine uma base de erros com imagens ortogonais. No código \emph{bit-flip} ($\ket{0_L}=\ket{000},\,\ket{1_L}=\ket{111}$), por exemplo, $\{\pauli{III},\pauli{XII},\pauli{IXI},\pauli{IIX}\}$ cumpre $C_{ab}=\delta_{ab}$, enquanto incluir $\pauli{ZII}$ (com $E_a=\pauli{III}$) falha: $\mel{0_L}{\pauli{ZII}}{0_L}=+1\neq -1=\mel{1_L}{\pauli{ZII}}{1_L}$.
+
+Ademais, $\mel{i_L}{E_a^\dagger E_b}{j_L}$ é \emph{sesquilinear} (antilinear em $E_a$, linear em $E_b$): para $F=\sum_a\lambda_a E_a$ e $G=\sum_b\mu_b E_b$, resulta $\mel{i_L}{F^\dagger G}{j_L}=\bigl(\sum_{a,b}\lambda_a^*\mu_b C_{ab}\bigr)\delta_{ij}$. Logo, satisfazer a Eq.~\eqref{eq:kl} em uma base discreta $\{E_a\}$ garante corrigir qualquer combinação linear contínua dela. A construção de $\mathcal{R}$ via diagonalização de $C$ e a verificação numérica da Eq.~\eqref{eq:kl} estão no Jupyter Notebook complementar.
+
+\section{Dos códigos de 3 qubits ao código perfeito de 5 qubits}
+
+No \emph{formalismo estabilizador} \cite{gottesman,terhal}, em vez de listar vetores em $\mathbb{C}^{2^n}$, define-se o código via operadores do \emph{grupo de Pauli} $\mathcal{P}_n=\{\pm 1,\pm i\}\{I,X,Y,Z\}^{\otimes n}$. Como em cada qubit matrizes distintas em $\{X,Y,Z\}$ anticomutam (fator $-1$), quaisquer $A,B\in\mathcal{P}_n$ sempre comutam ($[A,B]\equiv AB-BA=0$) ou anticomutam ($AB=-BA$): eles \emph{comutam se, e somente se, diferirem em um número par de posições não triviais} (ambas $\neq I$).
+
+Um código $[[n,k,d]]$ (duplos colchetes distinguem códigos quânticos dos clássicos $[n,k,d]$) codifica $k$ qubits lógicos em $n$ físicos usando um subgrupo \emph{abeliano} (todos comutam) $\mathcal{S}=\langle S_0,\dots,S_{r-1}\rangle\subset\mathcal{P}_n$ de $2^r$ elementos, gerado por $r=n-k$ operadores independentes, com $-I^{\otimes n}\notin\mathcal{S}$. Como os $S_m$ são hermitianos, comutam e cumprem $S_m^2=I^{\otimes n}$, possuem autovetores simultâneos de autovalor $\pm 1$:
+\begin{equation}
+\mathcal{C}=\{\ket{\psi}\in(\mathbb{C}^2)^{\otimes n} : S_m\ket{\psi}=\ket{\psi},\ \forall m\}.
+\label{eq:stab}
+\end{equation}
+Exclui-se $-I^{\otimes n}$ porque $(-I^{\otimes n})\ket{\psi}=\ket{\psi}$ só tem solução nula. Cada restrição independente $S_m\ket{\psi}=+\ket{\psi}$ reduz a dimensão à metade, logo $r=n-k$ geradores fixam $\dim\mathcal{C}=2^n/2^{n-k}=2^k$.
+
+Um erro $E$ que \emph{anticomuta} com algum $S_m$ inverte seu autovalor para $-1$ e é detectado. Já um operador que \emph{comuta} com todos os $S_m$ preserva $\mathcal{C}$: se está em $\mathcal{S}$, age como a identidade em $\mathcal{C}$; caso contrário (a menos de fase), é um operador lógico não trivial (erro indetectável). A \emph{distância} $d$ é o menor \emph{peso} (termos $\neq I$) de um operador lógico não trivial. O código corrige qualquer erro em até $t=\lfloor(d-1)/2\rfloor$ qubits: para $E_a,E_b$ de peso $\le t$, $E_a^\dagger E_b$ tem peso $\le 2t<d$, logo ou é detectado (anticomuta com algum $S_m$, anulando $\mel{i_L}{E_a^\dagger E_b}{j_L}$) ou pertence a $\mathcal{S}$ a menos de fase, satisfazendo a Eq.~\eqref{eq:kl}.
+
+\subsection{Código \emph{bit-flip} de 3 qubits}
+
+Análogo quântico da repetição clássica, protege contra um erro $X$. Usando a porta $\mathrm{CNOT}_{c\to t}$ ($\ket{c,t}\mapsto\ket{c,\,t\oplus c}$, com $\oplus$ soma módulo~2), duas CNOTs do qubit~0 sobre~1 e~2 aplicadas a $(\alpha\ket{0}+\beta\ket{1})\ket{00}$ geram
+\begin{equation}
+\ket{0_L}=\ket{000},\qquad \ket{1_L}=\ket{111},\qquad \ket{\psi_L}=\alpha\ket{000}+\beta\ket{111}.
+\end{equation}
+Como $(Z\otimes Z)\ket{b_0 b_1}=(-1)^{b_0\oplus b_1}\ket{b_0 b_1}$ vale $+1$ para bits iguais e $-1$ para distintos, os $r=2$ geradores $\mathcal{S}=\langle\pauli{ZZI},\,\pauli{IZZ}\rangle$ checam a paridade dos pares $(0,1)$ e $(1,2)$ sem ler bits individuais. Os operadores lógicos são $X_L=\pauli{XXX}$ e $Z_L=\pauli{ZII}$; multiplicar por elementos de $\mathcal{S}$ preserva a ação em $\mathcal{C}$ (e.g., $\pauli{ZZI}\cdot\pauli{ZII}=\pauli{IZI}$), logo $\pauli{ZII},\pauli{IZI},\pauli{IIZ}$ e $\pauli{ZZZ}$ são equivalentes \emph{módulo $\mathcal{S}$}.
+
+Definindo o bit de síndrome $s_m=0$ (comuta com $S_m$) ou $1$ (anticomuta), os erros $\{\pauli{III},\pauli{XII},\pauli{IXI},\pauli{IIX}\}$ geram as quatro síndromes da Tabela~\ref{tab:syndromes-3q}. Sob erros $X$ independentes de probabilidade $p$, o código falha com 2 ou 3 inversões (e.g., $\pauli{XXI}$ produz a mesma síndrome $01$ que $\pauli{IIX}$ --- \emph{aliasing} ---, e aplicar $\pauli{IIX}$ completa $\pauli{XXX}=X_L$), dando taxa lógica $p_L=\binom{3}{2}p^2(1-p)+\binom{3}{3}p^3=3p^2-2p^3$. Como $p_L-p=p(1-p)(2p-1)<0$ para $0<p<1/2$, há ganho abaixo de $p^*=1/2$. Porém, $\pauli{ZII}$ (peso~1) comuta com $\mathcal{S}$ e age como $Z_L$; contra Paulis arbitrários, a distância é $d=1$ ($[[3,1,1]]$).
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\caption{Síndromes e correções dos códigos de 3 qubits ($s_m=0$: comuta, autovalor $+1$; $s_m=1$: anticomuta, $-1$).}\label{tab:syndromes-3q}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+Síndrome $(s_0 s_1)$ & Autovalores & Erro (\emph{bit-flip}) & Recuperação & Erro (\emph{phase-flip}) & Recuperação \\\midrule
+$00$ & $(+1,+1)$ & $\pauli{III}$ & $\pauli{III}$ & $\pauli{III}$ & $\pauli{III}$ \\
+$10$ & $(-1,+1)$ & $\pauli{XII}$ & $\pauli{XII}$ & $\pauli{ZII}$ & $\pauli{ZII}$ \\
+$11$ & $(-1,-1)$ & $\pauli{IXI}$ & $\pauli{IXI}$ & $\pauli{IZI}$ & $\pauli{IZI}$ \\
+$01$ & $(+1,-1)$ & $\pauli{IIX}$ & $\pauli{IIX}$ & $\pauli{IIZ}$ & $\pauli{IIZ}$ \\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Código \emph{phase-flip} de 3 qubits}\label{sec:pf3}
+
+Com a \emph{porta de Hadamard} $H=\frac{1}{\sqrt{2}}\bigl(\begin{smallmatrix}1&1\\1&-1\end{smallmatrix}\bigr)$, definimos $\ket{+}=H\ket{0}=(\ket{0}+\ket{1})/\sqrt{2}$ e $\ket{-}=H\ket{1}=(\ket{0}-\ket{1})/\sqrt{2}$, autoestados de $X$ ($X\ket{\pm}=\pm\ket{\pm}$) trocados por $Z$ ($Z\ket{\pm}=\ket{\mp}$): nessa base, um erro de fase age como \emph{bit-flip}. Como $H^\dagger=H$ e $H^2=I$, a conjugação troca $X$ e $Z$ ($HXH=Z$, $HZH=X$). Aplicando $H^{\otimes 3}$ ao código anterior \cite{nielsen,shor}:
+\begin{equation}
+\ket{0_L}=\ket{+++},\qquad \ket{1_L}=\ket{---},\qquad \ket{\psi_L}=\alpha\ket{+++}+\beta\ket{---}.
+\end{equation}
+Os estabilizadores conjugados são $\mathcal{S}=\langle\pauli{XXI},\,\pauli{IXX}\rangle$, com $X_L=\pauli{ZZZ}$ e $Z_L=\pauli{XII}$. A Tabela~\ref{tab:syndromes-3q} identifica os erros $Z$ simples (mesma taxa $3p^2-2p^3$ sob ruído de fase). Novamente, a proteção é unilateral: qualquer erro $X$ simples atua como $Z_L$ e passa indetectado.
+
+\subsection{Síntese no código perfeito de 5 qubits \texorpdfstring{$[[5,1,3]]$}{[[5,1,3]]}}
+
+Para corrigir simultaneamente $X$, $Z$ e $Y$, pode-se \emph{concatenar} os dois códigos de 3 qubits (codificando cada qubit do \emph{phase-flip} em um bloco \emph{bit-flip}), obtendo o código de Shor de 9 qubits \cite{shor}. Mas qual é o menor $n$ possível para $k=1$ e $t=1$?
+
+Em um código não degenerado, a identidade ($w=0$) e os $\binom{n}{w}3^w$ erros de Pauli de peso $w\le t$ (escolha de $w$ posições e de $X,Y$ ou $Z$ em cada uma) devem mapear $\mathcal{C}$ (dimensão $2^k$) em subespaços ortogonais distintos dentro de $(\mathbb{C}^2)^{\otimes n}$ (dimensão $2^n$). Isso impõe o \emph{limite quântico de Hamming} \cite{gottesman,laflamme}:
+\begin{equation}
+2^k\sum_{w=0}^{t}\binom{n}{w}3^w \le 2^n.
+\end{equation}
+Para $k=1, t=1$, obtém-se $2(1+3n)\le 2^n$: para $n=4$ falha ($26>16$), e em $n=5$ satura com igualdade ($32=32$). O código $[[5,1,3]]$ de Laflamme, Miquel, Paz e Zurek \cite{laflamme} é, assim, o menor código corretor de erros arbitrários de um qubit, sendo \emph{perfeito} porque suas $2^4=16$ síndromes correspondem bijetivamente à identidade e aos $3\times 5=15$ erros de peso~1.
+
+Seus $r=4$ geradores cíclicos de peso~4 (o quinto deslocamento $\pauli{ZZXIX}$ iguala $S_0 S_1 S_2 S_3$) são
+\begin{equation}
+S_0=\pauli{XZZXI},\qquad S_1=\pauli{IXZZX},\qquad S_2=\pauli{XIXZZ},\qquad S_3=\pauli{ZXIXZ},
+\end{equation}
+com $X_L=X^{\otimes 5}$ e $Z_L=Z^{\otimes 5}$ (que anticomutam entre si nas 5 posições e anticomutam com cada $S_m$ em apenas 2, logo comutam com $\mathcal{S}$). Pela regra de paridade, $S_0$ e $S_1$ anticomutam apenas nas posições~1 ($Z,X$) e~3 ($X,Z$) --- número par, logo $[S_0,S_1]=0$ (e assim para todo par). Para achar a síndrome de $X_0=\pauli{XIIII}$, olhamos só a posição~0 de $(S_0,S_1,S_2,S_3)$, isto é, $(X,I,X,Z)$: $X$ anticomuta apenas com $Z$ em $S_3$, dando $0001$. Analogamente, $Z_0\mapsto 1010$, e como $Y_0=iX_0Z_0$, sua síndrome é a soma módulo~2 bit a bit: $0001\oplus 1010=1011$. Os 15 erros $X_q,Y_q,Z_q$ geram síndromes únicas; circuitos, tabela completa das 16 síndromes e simulações de fidelidade constam no Jupyter Notebook.
+
+\section{Extração não destrutiva de síndrome via \emph{ancillas} e estabilizadores}
+
+\subsection{Medição indireta e \emph{phase kickback}}
+
+Para medir $S_k$ sem ler os dados, acoplamos o registrador a uma \emph{ancilla} em $\ket{0}_a$ \cite{nielsen,gottesman}: (i) aplicamos $H_a$, preparando $\ket{+}_a$; (ii) aplicamos o operador controlado $\Lambda(S_k)=I\otimes\proj{0}_a + S_k\otimes\proj{1}_a$ (age como $S_k$ nos dados apenas quando a \emph{ancilla} é $\ket{1}_a$); (iii) aplicamos um segundo $H_a$; e (iv) medimos a \emph{ancilla} na base computacional. Passo a passo:
+\begin{align}
+\ket{\psi_{\mathrm{err}}}\ket{0}_a
+&\xrightarrow{\;H_a\;}
+\frac{\ket{\psi_{\mathrm{err}}}\ket{0}_a + \ket{\psi_{\mathrm{err}}}\ket{1}_a}{\sqrt{2}}
+\xrightarrow{\;\Lambda(S_k)\;}
+\frac{\ket{\psi_{\mathrm{err}}}\ket{0}_a + (S_k\ket{\psi_{\mathrm{err}}})\ket{1}_a}{\sqrt{2}} \nonumber\\
+&\xrightarrow{\;H_a\;}
+\left(\frac{I+S_k}{2}\ket{\psi_{\mathrm{err}}}\right)\ket{0}_a
++\left(\frac{I-S_k}{2}\ket{\psi_{\mathrm{err}}}\right)\ket{1}_a.
+\label{eq:kickback}
+\end{align}
+Na Eq.~\eqref{eq:kickback}, $\Pi_\pm=(I\pm S_k)/2$ são os projetores ortogonais nos autoespaços $\pm 1$ de $S_k$ (se $S_k\ket{\phi}=\pm\ket{\phi}$, $\Pi_\pm\ket{\phi}=\ket{\phi}$ e $\Pi_\mp\ket{\phi}=0$). Se $\ket{\psi_{\mathrm{err}}}$ é autoestado com autovalor $\lambda=(-1)^{s_k}$, após $\Lambda(S_k)$ tem-se $\ket{\psi_{\mathrm{err}}}\otimes(\ket{0}_a+\lambda\ket{1}_a)/\sqrt{2}$: o sinal $\lambda$ do alvo ``retrocede'' para a fase relativa do controle (\emph{phase kickback}), e o último $H_a$ converte $\ket{+}\mapsto\ket{0}_a$ ($\lambda=+1$) ou $\ket{-}\mapsto\ket{1}_a$ ($\lambda=-1$), revelando $s_k\in\{0,1\}$.
+
+Em portas elementares, $\Lambda(S_k)$ decompõe-se em portas de dois qubits da \emph{ancilla} sobre o \emph{suporte} de $S_k$ (qubits com termo $\neq I$): CNOT para termos $X$ e $\mathrm{CZ}$ ($\ket{c,t}\mapsto (-1)^{ct}\ket{c,t}$, simétrica entre controle e alvo) para termos $Z$. No código \emph{bit-flip}, como $HZH=X$ e $\mathrm{CZ}_{a,q}=\mathrm{CZ}_{q,a}$, vale $H_a\,\mathrm{CZ}_{a,q}\,H_a=\mathrm{CNOT}_{q\to a}$; inserindo $H_a^2=I$ entre as portas, cada estabilizador ($\pauli{ZZI},\pauli{IZZ}$) reduz-se a duas CNOTs dos dados para a \emph{ancilla}. Já no \emph{phase-flip} e no $[[5,1,3]]$, mantêm-se os Hadamards na \emph{ancilla} envolvendo CNOTs (termos $X$) e CZs (termos $Z$).
+
+\subsection{Preservação da superposição e \emph{feed-forward} clássico}
+
+Para $\ket{\psi_L}=\alpha\ket{0_L}+\beta\ket{1_L}$ sob um erro de Pauli $E$, como $S_k E=(-1)^{s_k}ES_k$ e $S_k\ket{\psi_L}=\ket{\psi_L}$ (Eq.~\eqref{eq:stab}),
+\begin{equation}
+S_k\bigl(E\ket{\psi_L}\bigr)=(-1)^{s_k}E\bigl(S_k\ket{\psi_L}\bigr)=(-1)^{s_k}E\ket{\psi_L}.
+\end{equation}
+Como $E\ket{0_L}$ e $E\ket{1_L}$ têm o \emph{mesmo} autovalor $(-1)^{s_k}$, após os $r$ circuitos de extração dados e \emph{ancillas} terminam \emph{desemaranhados} (fatorados) antes da medição:
+\begin{equation}
+\bigl(E(\alpha\ket{0_L}+\beta\ket{1_L})\bigr)\otimes\ket{s_0 s_1\cdots s_{r-1}}_{\mathrm{anc}}.
+\end{equation}
+Medir um subsistema desemaranhado não perturba o outro, mantendo intactas $\alpha$ e $\beta$. Para um erro físico contínuo (Eq.~\eqref{eq:pauli-superpos}), a medição das \emph{ancillas} colapsa o sistema em um ramo discreto associado à síndrome $s$, ainda sem vazar $(\alpha,\beta)$.
+
+A cadeia clássica $s$ vai a um \emph{decodificador} (algoritmo clássico que escolhe a recuperação $R_s$ mais provável), aplicada via \emph{feed-forward} clássico (portas acionadas em tempo real pelo resultado medido) ou rastreada em software via \emph{Pauli frame}, atualizando a interpretação das operações seguintes \cite{terhal,fowler}. Em hardware ruidoso, falhas na própria \emph{ancilla} podem propagar erros correlacionados para múltiplos qubits de dados; evitá-lo exige extração tolerante a falhas, como \emph{flag qubits} (auxiliares que sinalizam falhas internas) ou esquemas de Shor e Steane \cite{terhal}.
+
+\section{Desenvolvimentos recentes em correção de erros quânticos}
+
+A computação quântica em larga escala exige famílias de códigos cuja distância $d$ possa crescer sistematicamente. O \emph{teorema do limiar} (\emph{threshold theorem}) garante que, sob ruído suficientemente local, existe uma taxa física crítica $p_{\mathrm{th}}>0$ abaixo da qual ($p<p_{\mathrm{th}}$) o erro lógico cai a qualquer alvo $\epsilon>0$ com sobrecarga de qubits \emph{polilogarítmica} (potência de $\log(1/\epsilon)$, muito inferior a um crescimento exponencial) \cite{aharonov,terhal}.
+
+\paragraph{\emph{Surface codes} e supressão abaixo do limiar.}
+Para arquiteturas planares com conectividade restrita a vizinhos próximos, os \emph{surface codes} são a referência dominante, usando estabilizadores locais $X$ e $Z$ de peso no máximo~4 e apresentando \emph{thresholds} em nível de circuito entre $0{,}5\%$ e $1\%$ \cite{fowler}. Como para $d$ ímpar são necessárias ao menos $t+1=(d+1)/2$ falhas para causar erro lógico, abaixo do limiar o erro cai exponencialmente com $d$: $\epsilon_L(d)\approx A(p/p_{\mathrm{th}})^{(d+1)/2}$, medido pelo fator de supressão $\Lambda=\epsilon_L(d)/\epsilon_L(d+2)$ ($\Lambda>1$ indica regime abaixo do limiar). Um marco recente foi obtido pela Google Quantum AI no processador supercondutor Willow de 105 qubits \cite{google}, com $\Lambda=2{,}14\pm 0{,}02$ (cortando o erro lógico a menos da metade a cada passo $d\to d+2$). Em distância~7 (101 qubits físicos), a taxa lógica atingiu $(0{,}143\pm 0{,}003)\%$ por ciclo --- superando em $2{,}4\pm 0{,}3$ vezes o tempo de vida do melhor qubit físico ---, enquanto em distância~5 a decodificação em tempo real foi mantida por um milhão de ciclos (latência média de $63\,\mu\mathrm{s}$ frente a ciclos de $1{,}1\,\mu\mathrm{s}$).
+
+\paragraph{Átomos neutros reconfiguráveis.}
+Uma alternativa às grades fixas é a conectividade dinâmica. Bluvstein e colaboradores demonstraram um processador lógico com até 280 átomos de $^{87}\mathrm{Rb}$ movidos coerentemente por \emph{pinças ópticas} (feixes de laser focalizados) \cite{bluvstein}, executando circuitos com até 48 qubits lógicos em blocos $[[8,3,2]]$, além de códigos de cor, \emph{surface codes}, \emph{portas transversais} (aplicadas qubit a qubit entre blocos, evitando espalhar erros) e \emph{feed-forward}. Como $d=2$ implica $t=\lfloor(2-1)/2\rfloor=0$, o bloco $[[8,3,2]]$ realiza \emph{detecção} (e não correção ativa completa) de erros de peso~1, mas evidencia o potencial da reconfiguração física para operações lógicas paralelas.
+
+\paragraph{Códigos qLDPC (\emph{bivariate bicycle}).}
+Códigos estabilizadores locais em 2D obedecem ao compromisso $kd^2=O(n)$ (limitado por constante vezes $n$) \cite{bpt}: para $k=1$, dobrar $d$ exige quadruplicar $n$, elevando o custo dos \emph{surface codes}. Os códigos quânticos de baixa densidade de paridade (qLDPC) relaxam a localidade estrita usando verificações esparsas de baixo peso com conexões de longo alcance. Bravyi e colaboradores propuseram a família \emph{bivariate bicycle}, com estabilizadores de peso~6 e conectividade decomponível em duas camadas planares \cite{bravyi}. Simulações indicam que o código $[[144,12,12]]$ (\emph{gross code}, 288 qubits físicos com \emph{ancillas}) tem \emph{threshold} em torno de $0{,}7\%$ e desempenho comparável ao de \emph{surface codes} que exigiriam cerca de uma ordem de grandeza a mais de qubits sob o mesmo ruído.
+
+\paragraph{\emph{Cat qubits} bosônicos com ruído enviesado.}
+Outra frente embute proteção no próprio hardware. Em \emph{cat qubits}, a informação é codificada em \emph{estados coerentes} de fases opostas ($\ket{0_L}\simeq\ket{\alpha}$, $\ket{1_L}\simeq\ket{-\alpha}$) de uma cavidade de micro-ondas (oscilador harmônico com número médio de fótons $|\alpha|^2$), estabilizados por dissipação de dois fótons ou não linearidade Kerr. Como a sobreposição $|\braket{\alpha}{-\alpha}|=e^{-2|\alpha|^2}$ decai exponencialmente com $|\alpha|^2$, os estados ficam quase ortogonais e separados no espaço de fase, suprimindo fortemente erros de \emph{bit-flip}. Réglade e colaboradores demonstraram tempos de vida contra \emph{bit-flip} acima de 10 segundos em circuitos supercondutores \cite{reglade}, enquanto Putterman e colaboradores concatenaram \emph{cat qubits} com um código de repetição externo para corrigir os erros residuais de \emph{phase-flip} \cite{putterman} --- retomando, em hardware moderno com ruído assimétrico (\emph{enviesado}), a lógica do código \emph{phase-flip} de 3 qubits (Seção~\ref{sec:pf3}).
+
+\section{Considerações finais}
+
+A correção de erros quânticos supera a não clonagem, o ruído contínuo e o colapso de medições diretas ao codificar a informação em subespaços protegidos de $(\mathbb{C}^2)^{\otimes n}$ e extrair apenas síndromes discretas via estabilizadores e \emph{ancillas}. A ortogonalidade da base de Pauli em $\mathbb{C}^{2\times 2}$ e a sesquilinearidade das condições de Knill--Laflamme fundamentam matematicamente essa discretização, enquanto a progressão dos códigos de 3 qubits ao código perfeito $[[5,1,3]]$ culmina na saturação do limite quântico de Hamming.
+
+Avanços em \emph{surface codes} abaixo do limiar, átomos neutros reconfiguráveis, códigos qLDPC e \emph{cat qubits} mostram que a computação quântica tolerante a falhas converge pela combinação de melhorias físicas, decodificação em tempo real e arquiteturas com menor sobrecarga. Circuitos explícitos, a tabela completa das 16 síndromes do $[[5,1,3]]$ e experimentos numéricos podem ser explorados diretamente no Jupyter Notebook que acompanha o seminário.
+
+\begin{thebibliography}{99}
+\small
+\setlength{\itemsep}{1pt}
+\setlength{\parskip}{0pt}
+
+\bibitem{nielsen} M. A. Nielsen e I. L. Chuang. \emph{Quantum Computation and Quantum Information}. 10th Anniversary Edition. Cambridge University Press, 2010. \doi{10.1017/CBO9780511976667}.
+
+\bibitem{shor} P. W. Shor. Scheme for reducing decoherence in quantum computer memory. \emph{Physical Review A}, 52, R2493--R2496, 1995. \doi{10.1103/PhysRevA.52.R2493}.
+
+\bibitem{terhal} B. M. Terhal. Quantum error correction for quantum memories. \emph{Reviews of Modern Physics}, 87, 307--346, 2015. \doi{10.1103/RevModPhys.87.307}.
+
+\bibitem{wootters} W. K. Wootters e W. H. Zurek. A single quantum cannot be cloned. \emph{Nature}, 299, 802--803, 1982. \doi{10.1038/299802a0}.
+
+\bibitem{dieks} D. Dieks. Communication by EPR devices. \emph{Physics Letters A}, 92, 271--272, 1982. \doi{10.1016/0375-9601(82)90084-6}.
+
+\bibitem{gottesman} D. Gottesman. \emph{Stabilizer Codes and Quantum Error Correction}. Tese de doutorado, California Institute of Technology, 1997. \href{https://arxiv.org/abs/quant-ph/9705052}{arXiv:quant-ph/9705052}.
+
+\bibitem{knill} E. Knill e R. Laflamme. Theory of quantum error-correcting codes. \emph{Physical Review A}, 55, 900--911, 1997. \doi{10.1103/PhysRevA.55.900}.
+
+\bibitem{laflamme} R. Laflamme, C. Miquel, J. P. Paz e W. H. Zurek. Perfect quantum error correcting code. \emph{Physical Review Letters}, 77, 198--201, 1996. \doi{10.1103/PhysRevLett.77.198}.
+
+\bibitem{fowler} A. G. Fowler, M. Mariantoni, J. M. Martinis e A. N. Cleland. Surface codes: Towards practical large-scale quantum computation. \emph{Physical Review A}, 86, 032324, 2012. \doi{10.1103/PhysRevA.86.032324}.
+
+\bibitem{aharonov} D. Aharonov e M. Ben-Or. Fault-tolerant quantum computation with constant error rate. \emph{SIAM Journal on Computing}, 38, 1207--1282, 2008. \doi{10.1137/S0097539799359385}.
+
+\bibitem{google} Google Quantum AI and Collaborators. Quantum error correction below the surface code threshold. \emph{Nature}, 638, 920--926, 2025. \doi{10.1038/s41586-024-08449-y}.
+
+\bibitem{bluvstein} D. Bluvstein et al. Logical quantum processor based on reconfigurable atom arrays. \emph{Nature}, 626, 58--65, 2024. \doi{10.1038/s41586-023-06927-3}.
+
+\bibitem{bpt} S. Bravyi, D. Poulin e B. Terhal. Tradeoffs for reliable quantum information storage in 2D systems. \emph{Physical Review Letters}, 104, 050503, 2010. \doi{10.1103/PhysRevLett.104.050503}.
+
+\bibitem{bravyi} S. Bravyi et al. High-threshold and low-overhead fault-tolerant quantum memory. \emph{Nature}, 627, 778--782, 2024. \doi{10.1038/s41586-024-07107-7}.
+
+\bibitem{reglade} U. Réglade et al. Quantum control of a cat qubit with bit-flip times exceeding ten seconds. \emph{Nature}, 629, 778--783, 2024. \doi{10.1038/s41586-024-07294-3}.
+
+\bibitem{putterman} H. Putterman et al. Hardware-efficient quantum error correction via concatenated bosonic qubits. \emph{Nature}, 638, 927--934, 2025. \doi{10.1038/s41586-025-08642-7}.
+
+\end{thebibliography}
+
+\end{document}
