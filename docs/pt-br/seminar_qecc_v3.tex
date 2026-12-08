@@ -1,0 +1,523 @@
+% !TeX program = pdflatex
+% Compilar duas vezes com pdflatex para resolver referências cruzadas.
+% Versão compacta (5--6 páginas), baseada em docs/pt-br/seminar_qecc_v2.tex,
+% com progressão do concreto para o abstrato inspirada no Cap. 10 de Nielsen & Chuang (p. 425).
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern,microtype}
+\usepackage[a4paper,left=2.1cm,right=2.1cm,top=2.0cm,bottom=2.0cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,tabularx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{babel}
+\usepackage[font=footnotesize,labelfont=bf,skip=3pt]{caption}
+\usepackage{hyperref}
+
+\definecolor{qeccblue}{HTML}{0B4F6C}
+\definecolor{qeccbg}{HTML}{F2F7FA}
+\definecolor{qeccteal}{HTML}{0B7A5C}
+\definecolor{qecctealbg}{HTML}{E9F6F2}
+\definecolor{qeccred}{HTML}{B83B24}
+\definecolor{qeccredbg}{HTML}{FDEEEB}
+\definecolor{qeccamber}{HTML}{B76E00}
+\definecolor{qeccamberbg}{HTML}{FFF6E5}
+\definecolor{qeccslate}{HTML}{4A5568}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=qeccblue,
+  citecolor=qeccblue,
+  urlcolor=qeccblue,
+  pdftitle={Códigos de Correção de Erros Quânticos (Versão Compacta)},
+  pdfauthor={César Augusto Gomes de Souza, Fernanda Café Gonçalves, Pedro}
+}
+
+\linespread{1.05}
+\setlength{\parskip}{0.22em}
+\setlength{\emergencystretch}{2em}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{1pt}
+
+\newcommand{\ket}[1]{\lvert #1\rangle}
+\newcommand{\bra}[1]{\langle #1\rvert}
+\newcommand{\braket}[2]{\langle #1\mid #2\rangle}
+\newcommand{\mel}[3]{\langle #1\rvert #2\lvert #3\rangle}
+\newcommand{\proj}[1]{\ket{#1}\!\bra{#1}}
+\newcommand{\pauli}[1]{\mathsf{#1}}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{\nolinkurl{#1}}}
+\DeclareMathOperator{\Tr}{Tr}
+
+\newsavebox{\ideiabox}
+\newenvironment{ideiachave}[1][Ideia-chave]{%
+  \par\smallskip\noindent
+  \setlength{\fboxsep}{4.5pt}%
+  \setlength{\fboxrule}{0.6pt}%
+  \begin{lrbox}{\ideiabox}%
+  \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}\footnotesize
+  \noindent\textbf{\color{qeccblue}#1.}\enspace
+}{%
+  \end{minipage}\end{lrbox}%
+  \fcolorbox{qeccblue!45}{qeccbg}{\usebox{\ideiabox}}%
+  \par\smallskip
+}
+
+\title{\vspace{-1.6em}Códigos de Correção de Erros Quânticos:\\[.2em]
+  \large Dos códigos de repetição ao formalismo estabilizador e avanços recentes}
+\author{César Augusto Gomes de Souza\\
+11202130071
+\and
+Fernanda Café Gonçalves\\
+11202420257
+\and
+Pedro
+}
+\date{\vspace{-2.0em}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}\noindent
+Qubits são vulneráveis à \emph{decoerência} e a erros de controle, mas três leis quânticas parecem bloquear a correção de erros: a não clonagem, o ruído contínuo e o colapso por medição direta. Seguindo a ordem progressiva do concreto para o abstrato do Capítulo~10 de Nielsen e Chuang \cite[p.~425]{nielsen}, este texto introduz os fundamentos da correção de erros quânticos (QECC): repetição clássica e códigos de 3 qubits (\emph{bit-flip} e \emph{phase-flip}); ponte pelo código de Shor e discretização na base de Pauli $\{I,X,Y,Z\}$; condições formais de Knill--Laflamme e limite quântico de Hamming; formalismo estabilizador, código perfeito $[[5,1,3]]$ e extração indireta de síndrome via \emph{ancillas}; e avanços recentes. Circuitos completos, tabelas extensas e simulações Monte Carlo acompanham o texto em \texttt{notebooks/seminar\_qecc.ipynb} (sincronizado nas Seções~1--6).
+
+\smallskip
+\noindent\textbf{Palavras-chave:} correção de erros quânticos; base de Pauli; Knill--Laflamme; estabilizadores; código $[[5,1,3]]$; tolerância a falhas.
+\end{abstract}
+
+% ============================================================================
+\section{Introdução: da redundância clássica aos três obstáculos quânticos}
+\label{sec:intro}
+% ============================================================================
+
+Adotamos a sequência didática do Capítulo~10 de Nielsen e Chuang \cite[p.~425]{nielsen}, na qual \textbf{exemplos concretos precedem a teoria geral}. Em sistemas clássicos, proteger uma mensagem contra ruído segue a intuição cotidiana de pedir a alguém, numa sala barulhenta, que \emph{repita} o que disse --- adicionando redundância.
+
+\subsection{Repetição clássica e notação quântica mínima}
+\label{sec:classical-rep}
+
+No \emph{canal simétrico binário}, cada bit $b\in\{0,1\}$ inverte ($0\leftrightarrow 1$) com probabilidade $p$ e permanece intacto com probabilidade $1-p$. O código de repetição envia três cópias ($0\mapsto\texttt{000}$, $1\mapsto\texttt{111}$). Ao receber \texttt{001}, a \textbf{votação majoritária} recupera $0$, falhando apenas quando ocorrem 2 ou 3 inversões:
+\begin{equation}
+  p_e = 3p^2(1-p) + p^3 = 3p^2 - 2p^3.
+  \label{eq:classical-pe}
+\end{equation}
+Como $p_e - p = p(1-p)(2p-1) < 0$ para $0<p<1/2$, há ganho abaixo de $p^*=1/2$ (e.g., $p=10\%$ cai para $2{,}8\%$; Seção~1 do Notebook).
+
+Em notação de Dirac, o estado puro de um qubit é o \emph{ket} unitário $\ket{\psi}=\alpha\ket{0}+\beta\ket{1}=\bigl(\begin{smallmatrix}\alpha\\\beta\end{smallmatrix}\bigr)\in\mathbb{C}^2$ ($|\alpha|^2+|\beta|^2=1$). Seu \emph{bra} é $\bra{\psi}=\ket{\psi}^\dagger=(\alpha^*,\beta^*)$, e o produto interno $\braket{\psi}{\phi}=\alpha^*\gamma+\beta^*\delta$ anula-se para estados \emph{ortogonais}. Registros de $n$ qubits vivem em $(\mathbb{C}^2)^{\otimes n}\cong\mathbb{C}^{2^n}$ via produto tensorial $\otimes$ ($\ket{ab}\equiv\ket{a}\otimes\ket{b}$, qubit~0 à esquerda, convenção \emph{big-endian}). Evoluções fechadas são \emph{unitárias} ($U^\dagger U=I$) e preservam produtos internos. Usaremos a identidade $I$, as \emph{matrizes de Pauli} ($X$ troca $\ket{0}\leftrightarrow\ket{1}$, $Z$ inverte o sinal de $\ket{1}$, $Y=iXZ$; hermitianas $P^\dagger=P$ e involuções $P^2=I$), a porta de Hadamard $H$ e $\mathrm{CNOT}_{c\to t}$ ($\ket{c,t}\mapsto\ket{c,\,t\oplus c}$, soma módulo~2):
+\[
+  I=\bigl(\begin{smallmatrix}1&0\\0&1\end{smallmatrix}\bigr),\quad
+  X=\bigl(\begin{smallmatrix}0&1\\1&0\end{smallmatrix}\bigr),\quad
+  Y=\bigl(\begin{smallmatrix}0&-i\\i&0\end{smallmatrix}\bigr),\quad
+  Z=\bigl(\begin{smallmatrix}1&0\\0&-1\end{smallmatrix}\bigr),\quad
+  H=\tfrac{1}{\sqrt{2}}\bigl(\begin{smallmatrix}1&1\\1&-1\end{smallmatrix}\bigr).
+\]
+
+\subsection{Os três obstáculos quânticos}
+\label{sec:three-obstacles}
+
+Cada pilar clássico (copiar, corrigir inversões discretas e ler bits) esbarra em uma lei quântica \cite{nielsen,shor,terhal} (Tabela~\ref{tab:ecc-vs-qecc}):
+
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\topsep}{1.5pt}
+  \item \textbf{Teorema da não clonagem:} não existe unitário $U$ com auxiliar fixo $\ket{0}$ tal que $U(\ket{\psi}\ket{0})=\ket{\psi}\ket{\psi}$ para todo $\ket{\psi}$ \cite{wootters,dieks}. Se $U$ clonasse $\ket{\psi}$ e $\ket{\phi}$, a unitariedade e a fatoração do produto tensorial imporiam
+  \begin{equation}
+    \braket{\psi}{\phi}
+    = \braket{\psi}{\phi}\braket{0}{0}
+    = \bigl(\bra{\psi}\bra{0}\bigr)U^\dagger U\bigl(\ket{\phi}\ket{0}\bigr)
+    = \bigl(\bra{\psi}\bra{\psi}\bigr)\bigl(\ket{\phi}\ket{\phi}\bigr)
+    = \braket{\psi}{\phi}^2.
+    \label{eq:nocloning}
+  \end{equation}
+  Logo $\braket{\psi}{\phi}\in\{0,1\}$: só se clonam estados ortogonais ou idênticos (a menos de fase global), nunca uma superposição arbitrária $\alpha\ket{0}+\beta\ket{1}$.
+
+  \item \textbf{Erros contínuos (\emph{bit-flip} e \emph{phase-flip}):} além da inversão de bit ($X$), qubits sofrem inversão de fase relativa ($Z$, sem análogo clássico) e \emph{rotações contínuas} de ângulo arbitrário, cuja estimação direta exigiria precisão infinita.
+
+  \item \textbf{Colapso projetivo por medição direta:} medir um qubit de $\alpha\ket{000}+\beta\ket{111}$ projeta o estado em $\ket{000}$ (prob.\ $|\alpha|^2$) ou $\ket{111}$ ($|\beta|^2$), destruindo $(\alpha,\beta)$ e a coerência relativa (verificado na Seção~1 do Notebook).
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Contraste entre a correção de erros clássica (ECC) e a quântica (QECC).}
+\label{tab:ecc-vs-qecc}
+\begin{tabularx}{\linewidth}{@{}p{.21\linewidth}XX@{}}
+\toprule
+Aspecto & ECC clássica & QECC \\\midrule
+Redundância & Cópia direta ($b\mapsto bbb$) & Subespaço emaranhado (sem clonar) \\
+Natureza dos erros & Inversões discretas ($0\leftrightarrow 1$) & \emph{Bit-flip}, \emph{phase-flip} e rotações contínuas \\
+Efeito da medição & Ler os bits preserva a mensagem & Leitura direta causa colapso e perda de coerência \\
+Diagnóstico & Leitura direta e voto majoritário & Medição indireta de paridades (\emph{síndrome}) via \emph{ancillas} \\\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{Primeiros códigos quânticos: repetição de 3 qubits}
+\label{sec:3qubit}
+% ============================================================================
+
+Por simplicidade, assumimos inicialmente portas ideais e ruído apenas no canal (hipótese removida na Seção~\ref{sec:ftqc}).
+
+\subsection{Código \emph{bit-flip} de 3 qubits}
+\label{sec:bf3}
+
+Sob um canal que aplica $X$ com probabilidade $p$, duas portas $\mathrm{CNOT}$ sobre $(\alpha\ket{0}+\beta\ket{1})\ket{00}$ (Figura~\ref{fig:enc-3q}a) geram, por \emph{linearidade},
+\begin{equation}
+  (\alpha\ket{0}+\beta\ket{1})\ket{00}
+  \;\longmapsto\;
+  \alpha\ket{000} + \beta\ket{111}
+  \equiv \alpha\ket{0_L} + \beta\ket{1_L}.
+  \label{eq:bf3-code}
+\end{equation}
+Isso \emph{não} é clonagem: um clone $(\alpha\ket{0}+\beta\ket{1})^{\otimes 3}$ seria cúbico em $(\alpha,\beta)$, enquanto $\alpha\ket{000}+\beta\ket{111}$ é linear e \textbf{emaranhado}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.88]
+  % (a) Bit-flip
+  \node[font=\footnotesize\bfseries, anchor=west] at (-0.6, 1.88) {(a) Codificador \emph{bit-flip} (3 qubits)};
+  \foreach \y/\lbl in {1.26/{$q_0:\ket{\psi}$}, 0.63/{$q_1:\ket{0}$}, 0.0/{$q_2:\ket{0}$}} {
+    \draw[thick, black!80] (0.9, \y) -- (4.45, \y);
+    \node[anchor=east, font=\footnotesize] at (0.82, \y) {\lbl};
+  }
+  \draw[thick, qeccblue] (1.98, 1.26) -- (1.98, 0.63);
+  \fill[qeccblue] (1.98, 1.26) circle (0.08);
+  \draw[thick, qeccblue, fill=white] (1.98, 0.63) circle (0.16);
+  \draw[thick, qeccblue] (1.82, 0.63) -- (2.14, 0.63);
+  \draw[thick, qeccblue] (1.98, 0.47) -- (1.98, 0.79);
+  \draw[thick, qeccblue] (3.22, 1.26) -- (3.22, 0.0);
+  \fill[qeccblue] (3.22, 1.26) circle (0.08);
+  \draw[thick, qeccblue, fill=white] (3.22, 0.0) circle (0.16);
+  \draw[thick, qeccblue] (3.06, 0.0) -- (3.38, 0.0);
+  \draw[thick, qeccblue] (3.22, -0.16) -- (3.22, 0.16);
+  \node[anchor=west, font=\scriptsize, align=left, color=qeccslate] at (4.55, 0.63) {$\alpha\ket{000}$\\$+\beta\ket{111}$};
+
+  % (b) Phase-flip
+  \node[font=\footnotesize\bfseries, anchor=west] at (7.1, 1.88) {(b) Codificador \emph{phase-flip} (3 qubits)};
+  \foreach \y/\lbl in {1.26/{$q_0:\ket{\psi}$}, 0.63/{$q_1:\ket{0}$}, 0.0/{$q_2:\ket{0}$}} {
+    \draw[thick, black!80] (8.6, \y) -- (12.8, \y);
+    \node[anchor=east, font=\footnotesize] at (8.52, \y) {\lbl};
+  }
+  \draw[thick, qeccblue] (9.52, 1.26) -- (9.52, 0.63);
+  \fill[qeccblue] (9.52, 1.26) circle (0.08);
+  \draw[thick, qeccblue, fill=white] (9.52, 0.63) circle (0.16);
+  \draw[thick, qeccblue] (9.36, 0.63) -- (9.68, 0.63);
+  \draw[thick, qeccblue] (9.52, 0.47) -- (9.52, 0.79);
+  \draw[thick, qeccblue] (10.58, 1.26) -- (10.58, 0.0);
+  \fill[qeccblue] (10.58, 1.26) circle (0.08);
+  \draw[thick, qeccblue, fill=white] (10.58, 0.0) circle (0.16);
+  \draw[thick, qeccblue] (10.42, 0.0) -- (10.74, 0.0);
+  \draw[thick, qeccblue] (10.58, -0.16) -- (10.58, 0.16);
+  \foreach \y in {1.26, 0.63, 0.0} {
+    \node[rectangle, rounded corners=1.5pt, draw=qeccteal, fill=qecctealbg, thick, minimum size=0.39cm, font=\scriptsize\bfseries] at (11.78, \y) {$H$};
+  }
+  \node[anchor=west, font=\scriptsize, align=left, color=qeccslate] at (12.9, 0.63) {$\alpha\ket{+++}$\\$+\beta\ket{---}$};
+\end{tikzpicture}
+\caption{Codificadores dos códigos de 3 qubits (cf.\ Figs.~10.2--10.3 de \cite{nielsen}). Os circuitos completos (5 etapas) estão na Fig.~1 do Notebook.}
+\label{fig:enc-3q}
+\end{figure}
+
+Para diagnosticar até um erro $X$ \emph{sem} revelar $(\alpha,\beta)$, há duas visões equivalentes \cite{nielsen}: medir os quatro projetores $P_0=\proj{000}+\proj{111}$, $P_1=\proj{100}+\proj{011}$, $P_2=\proj{010}+\proj{101}$ e $P_3=\proj{001}+\proj{110}$; ou medir apenas \textbf{duas paridades} (omitindo $\otimes$), $\pauli{ZZI}$ e $\pauli{IZZ}$. Como $(Z\otimes Z)\ket{b_0 b_1}=(-1)^{b_0\oplus b_1}\ket{b_0 b_1}$, o resultado é $+1$ (bit de síndrome $s_m=0$) se os dois bits forem iguais e $-1$ ($s_m=1$) se forem distintos. Por exemplo, sob $X_0$ o estado vira $\alpha\ket{100}+\beta\ket{011}$: em ambos os termos $q_0\neq q_1$ ($s_0=1$) e $q_1=q_2$ ($s_1=0$), logo a síndrome \texttt{10} aponta $q_0$ \emph{mantendo a superposição intacta}; aplicar $X_0$ restaura $\ket{\psi_L}$ (Tabela~\ref{tab:syndromes-3q}). Com 2 ou 3 inversões o código falha: e.g., $\pauli{XXI}$ imita a síndrome \texttt{01} de $\pauli{IIX}$ (\emph{aliasing}), e aplicar $\pauli{IIX}$ completa o erro lógico $\pauli{XXX}=X_L$. A taxa de falha é $p_L=3p^2-2p^3<p$ para $0<p<1/2$.
+
+Para evitar depender do estado (pois $\ket{+}$ é imune a $X$, mas $\ket{0}$ vira $\ket{1}$), descrevemos misturas $\{p_j,\ket{\psi_j}\}$ pelo \emph{operador densidade} $\rho=\sum_j p_j\proj{\psi_j}$ (diagonal: populações; fora dela: coerência $\rho_{01}=\alpha\beta^*$) e avaliamos a fidelidade quadrática\footnote{Adotamos $F(\ket{\psi},\rho)=\mel{\psi}{\rho}{\psi}\in[0,1]$; Nielsen e Chuang \cite{nielsen} usam $F_{\mathrm{NC}}=\sqrt{F}$, o que preserva todos os limiares.} $F(\ket{\psi},\rho)=\mel{\psi}{\rho}{\psi}$. Sem código, $\rho_{\mathrm{raw}}=(1-p)\proj{\psi}+pX\proj{\psi}X$ dá $F_{\mathrm{raw}}\ge 1-p$; com o código, $F_{\mathrm{3q}}\ge 1-3p^2+2p^3$, confirmando ganho para $p<1/2$.
+
+\subsection{Código \emph{phase-flip} de 3 qubits}
+\label{sec:pf3}
+
+No canal \emph{phase-flip}, $Z$ atua com probabilidade $p$ ($\alpha\ket{0}+\beta\ket{1}\mapsto\alpha\ket{0}-\beta\ket{1}$). O código anterior é cego a $\pauli{ZII}$ (síndrome \texttt{00}). Porém, na base de Hadamard $\ket{\pm}=H\ket{0/1}=(\ket{0}\pm\ket{1})/\sqrt{2}$, vale $Z\ket{\pm}=\ket{\mp}$: \textbf{o erro de fase age como \emph{bit-flip}} ($HXH=Z$, $HZH=X$). Aplicando $H^{\otimes 3}$ (Figura~\ref{fig:enc-3q}b) \cite{nielsen,shor}:
+\begin{equation}
+  \ket{0_L}=\ket{+++},\qquad \ket{1_L}=\ket{---},\qquad \ket{\psi_L}=\alpha\ket{+++}+\beta\ket{---}.
+  \label{eq:pf3-code}
+\end{equation}
+As paridades conjugadas $\pauli{XXI}$ e $\pauli{IXX}$ comparam os \emph{sinais} ($\pm$) de pares adjacentes, com a mesma Tabela~\ref{tab:syndromes-3q} e limiar $p^*=1/2$ sob ruído $Z$. A proteção segue \emph{unilateral}: um único $X$ passa indetectado (Seção~2 do Notebook).
+
+\begin{table}[htbp]
+\centering\footnotesize
+\setlength{\tabcolsep}{5pt}
+\caption{Síndromes e recuperações dos códigos de 3 qubits ($s_m=0$: autovalor $+1$; $s_m=1$: $-1$).}
+\label{tab:syndromes-3q}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+Síndrome $(s_0 s_1)$ & Autovalores & Erro (\emph{bit-flip}) & Ação & Erro (\emph{phase-flip}) & Ação \\\midrule
+\texttt{00} & $(+1,+1)$ & $\pauli{III}$ (nenhum) & $\pauli{III}$ & $\pauli{III}$ (nenhum) & $\pauli{III}$ \\
+\texttt{10} & $(-1,+1)$ & $\pauli{XII}$ ($q_0$) & $\pauli{XII}$ & $\pauli{ZII}$ ($q_0$) & $\pauli{ZII}$ \\
+\texttt{11} & $(-1,-1)$ & $\pauli{IXI}$ ($q_1$) & $\pauli{IXI}$ & $\pauli{IZI}$ ($q_1$) & $\pauli{IZI}$ \\
+\texttt{01} & $(+1,-1)$ & $\pauli{IIX}$ ($q_2$) & $\pauli{IIX}$ & $\pauli{IIZ}$ ($q_2$) & $\pauli{IIZ}$ \\\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Do código de Shor à discretização de erros contínuos}
+\label{sec:shor}
+% ============================================================================
+
+Para corrigir $X$, $Z$ e $Y$ simultaneamente, Shor \cite{shor} \emph{concatenou} os dois códigos de 3 qubits \cite[\S~10.2]{nielsen}: primeiro um \emph{phase-flip} externo ($\ket{0}\mapsto\ket{+++}$, $\ket{1}\mapsto\ket{---}$), depois um bloco \emph{bit-flip} interno em cada qubit ($\ket{\pm}\mapsto(\ket{000}\pm\ket{111})/\sqrt{2}$), totalizando 9 qubits:
+\begin{equation}
+  \ket{0_L} = \frac{(\ket{000}+\ket{111})^{\otimes 3}}{2\sqrt{2}}, \qquad
+  \ket{1_L} = \frac{(\ket{000}-\ket{111})^{\otimes 3}}{2\sqrt{2}}.
+  \label{eq:shor-code}
+\end{equation}
+Um \emph{bit-flip} $X_0$ é detectado \emph{dentro} do bloco~0 via $Z_0 Z_1, Z_1 Z_2$; um \emph{phase-flip} $Z_0$ inverte o sinal do bloco~0 e é detectado \emph{entre} blocos via $X_0\cdots X_5$ e $X_3\cdots X_8$, revertido por $Z_0 Z_1 Z_2$ (ou $Z_0$); e $Y_0=iX_0Z_0$ aciona ambos. Note que $Z_0, Z_1, Z_2$ têm a \emph{mesma ação} no bloco~0 (\emph{degenerescência}; circuito e simulação na Fig.~2 e Seção~3 do Notebook).
+
+\paragraph{Discretização na base de Pauli $\{I,X,Y,Z\}$.}
+E quanto a uma rotação contínua arbitrária (e.g., $\theta=\pi/263$ \cite{nielsen})? Na esfera de Bloch, todo erro unitário local está em $SU(2)$ ($\vec{\sigma}=(X,Y,Z)$, $\hat{n}\in S^2$, $(\hat{n}\cdot\vec{\sigma})^2=I$), e o ruído ambiental geral é um canal CPTP com \emph{operadores de Kraus} $\{E_k\}$ \cite{nielsen}:
+\begin{equation}
+  U(\theta,\hat{n}) = \cos\!\Bigl(\frac{\theta}{2}\Bigr)I - i\sin\!\Bigl(\frac{\theta}{2}\Bigr)(\hat{n}\cdot\vec{\sigma}),
+  \qquad
+  \mathcal{E}(\rho) = \sum_k E_k\rho E_k^\dagger \;\;\Bigl(\sum_k E_k^\dagger E_k = I\Bigr).
+  \label{eq:su2-kraus}
+\end{equation}
+Sob o produto interno de Hilbert--Schmidt $\langle A,B\rangle_{\mathrm{HS}}=\Tr(A^\dagger B)$, $\{I,X,Y,Z\}$ é uma \textbf{base ortogonal} de $\mathbb{C}^{2\times 2}$ ($\Tr(P^2)=2$, $\Tr(PQ)=0$ para $P\neq Q$). Assim, todo operador $E_k$ de 1 qubit expande-se como \cite{nielsen,gottesman} (e em $n$ qubits nas $4^n$ cadeias $\{I,X,Y,Z\}^{\otimes n}$):
+\begin{equation}
+  E_k = c_{k,I}I + c_{k,X}X + c_{k,Y}Y + c_{k,Z}Z, \qquad c_{k,P}=\frac{1}{2}\Tr(PE_k).
+  \label{eq:pauli-exp}
+\end{equation}
+Aplicando $E_k$ ao qubit~0 de $\ket{\psi_L}$, surge uma superposição de quatro termos com síndromes distintas:
+\begin{equation}
+  E_k^{(0)}\ket{\psi_L} = c_{k,I}\ket{\psi_L} + c_{k,X}X_0\ket{\psi_L} + c_{k,Y}Y_0\ket{\psi_L} + c_{k,Z}Z_0\ket{\psi_L}.
+  \label{eq:pauli-superpos}
+\end{equation}
+A medição de síndrome projeta essa superposição em um \emph{único} ramo discreto ($I, X_0, Y_0$ ou $Z_0$, com prob.\ $\propto |c_{k,P}|^2$), revertido perfeitamente ($F=1$) sem conhecer $\theta$ nem $\hat{n}$ (e.g., $U_0(\theta,\hat{x})\ket{\psi_L}$ colapsa em $\ket{\psi_L}$ ou $X_0\ket{\psi_L}$ com probs.\ $\cos^2(\theta/2)$ e $\sin^2(\theta/2)$).
+
+\begin{ideiachave}[Por que a discretização funciona]
+Ao contrário de sistemas clássicos \emph{analógicos} (infinitas síndromes), a QECC não supõe ruído em saltos: é a própria medição de síndrome que \emph{digitaliza} erros contínuos na base discreta $\{I,X,Y,Z\}$ \cite{nielsen,knill,gottesman}. (Verificação com $\theta=0{,}73$ e $\pi/263$ na Seção~3 do Notebook.)
+\end{ideiachave}
+
+% ============================================================================
+\section{Teoria geral: condições de Knill--Laflamme e limite de Hamming}
+\label{sec:theory}
+% ============================================================================
+
+Formalmente \cite[\S~10.3]{nielsen}, um código quântico é um subespaço $\mathcal{C}\subset(\mathbb{C}^2)^{\otimes n}$ de dimensão $2^k$, com base ortonormal $\{\ket{i_L}\}$ e projetor $P_C=\sum_i\proj{i_L}$. Geometricamente, erros corrigíveis devem levar $\mathcal{C}$ a cópias não deformadas e ortogonais (Figura~\ref{fig:kl-subspaces}).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.86, >=stealth]
+  % (a) Código ruim
+  \node[font=\footnotesize\bfseries] at (2.75, 2.15) {(a) Código ruim (irrecuperável)};
+  \draw[rounded corners=4pt, draw=qeccslate!60, fill=black!2] (0.0, -0.45) rectangle (5.5, 1.90);
+  \node[font=\scriptsize, color=qeccslate, anchor=north west] at (0.08, 1.84) {$\mathcal{H}$};
+  \draw[thick, qeccblue, fill=qeccbg] (1.1, 0.80) circle (0.46);
+  \node[font=\scriptsize\bfseries, color=qeccblue] at (1.1, 0.80) {$\mathcal{C}$};
+  \draw[thick, qeccred, fill=qeccredbg, fill opacity=0.72, rotate around={16:(3.75,1.06)}] (3.75, 1.06) ellipse (0.78 and 0.34);
+  \draw[thick, qeccamber, fill=qeccamberbg, fill opacity=0.68, rotate around={-18:(3.85,0.48)}] (3.85, 0.48) ellipse (0.80 and 0.32);
+  \node[font=\scriptsize\bfseries, color=qeccred] at (3.9, 1.18) {$E_1\mathcal{C}$};
+  \node[font=\scriptsize\bfseries, color=qeccamber] at (3.95, 0.35) {$E_2\mathcal{C}$};
+  \draw[->, thick, qeccred] (1.56, 0.98) -- (2.97, 1.11);
+  \draw[->, thick, qeccamber] (1.56, 0.63) -- (3.04, 0.52);
+  \node[font=\scriptsize, color=qeccred] at (3.75, -0.22) {Sobreposição / deformação};
+
+  % (b) Código bom
+  \node[font=\footnotesize\bfseries] at (10.1, 2.15) {(b) Código bom (Knill--Laflamme)};
+  \draw[rounded corners=4pt, draw=qeccslate!60, fill=black!2] (7.1, -0.45) rectangle (13.1, 1.90);
+  \node[font=\scriptsize, color=qeccslate, anchor=north west] at (7.18, 1.84) {$\mathcal{H}$};
+  \draw[thick, qeccblue, fill=qeccbg] (8.3, 0.80) circle (0.44);
+  \node[font=\scriptsize\bfseries, color=qeccblue] at (8.3, 0.80) {$\mathcal{C}$};
+  \draw[thick, qeccteal, fill=qecctealbg] (11.3, 1.32) circle (0.36);
+  \draw[thick, qeccteal, fill=qecctealbg] (11.3, 0.32) circle (0.36);
+  \node[font=\scriptsize\bfseries, color=qeccteal] at (11.3, 1.32) {$E_1\mathcal{C}$};
+  \node[font=\scriptsize\bfseries, color=qeccteal] at (11.3, 0.32) {$E_2\mathcal{C}$};
+  \draw[->, thick, qeccteal] (8.74, 0.97) -- node[above, font=\scriptsize, sloped] {$E_1$} (10.92, 1.30);
+  \draw[->, thick, qeccteal] (8.74, 0.64) -- node[below, font=\scriptsize, sloped] {$E_2$} (10.92, 0.35);
+  \draw[->, dashed, thick, qeccblue] (10.94, 1.16) to[bend left=18] node[below, font=\scriptsize] {$U_1^\dagger$} (8.76, 0.84);
+  \node[font=\scriptsize, color=qeccteal] at (11.3, -0.22) {Subespaços ortogonais ($\perp$)};
+\end{tikzpicture}
+\caption{Geometria das condições de Knill--Laflamme (cf.\ Fig.~10.5 de \cite{nielsen}): \textbf{(a)}~imagens sobrepostas impedem recuperação; \textbf{(b)}~subespaços ortogonais e não deformados permitem reverter cada erro via $U_k^\dagger$.}
+\label{fig:kl-subspaces}
+\end{figure}
+
+Knill e Laflamme \cite{knill} provaram que existe recuperação CPTP $\mathcal{R}$ com $(\mathcal{R}\circ\mathcal{E})(\rho)=\rho$ para todo $\rho$ em $\mathcal{C}$ (sob Kraus $\{E_a\}$) se, e somente se,
+\begin{equation}
+  \mel{i_L}{E_a^\dagger E_b}{j_L} = C_{ab}\,\delta_{ij}
+  \qquad\Longleftrightarrow\qquad
+  P_C E_a^\dagger E_b P_C = C_{ab}\,P_C,
+  \label{eq:kl}
+\end{equation}
+com $C=(C_{ab})$ hermitiana ($C_{ba}=C_{ab}^*$) \textbf{independente} de $i,j$. Para $i\neq j$, palavras-código corrompidas permanecem ortogonais (distinguíveis); para $i=j$, $C_{ab}$ independer de $i$ garante que o erro e a síndrome nada revelem sobre $(\alpha,\beta)$. A construção de $\mathcal{R}$ diagonaliza $C$ ($d=u^\dagger Cu$), define $F_k=\sum_a u_{ak}E_a$ e usa a decomposição polar $F_k P_C=\sqrt{d_{kk}}\,U_k P_C$ para obter projetores ortogonais $\Pi_k=U_k P_C U_k^\dagger$ revertidos por $U_k^\dagger$ \cite{nielsen}. No \emph{bit-flip} de 3 qubits, $\{\pauli{III},\pauli{XII},\pauli{IXI},\pauli{IIX}\}$ cumpre $C_{ab}=\delta_{ab}$, enquanto incluir $\pauli{ZII}$ falha: $\mel{0_L}{\pauli{ZII}}{0_L}=+1\neq -1=\mel{1_L}{\pauli{ZII}}{1_L}$.
+
+Pela \emph{sesquilinearidade} de~\eqref{eq:kl}, corrigir uma base discreta $\{E_a\}$ garante corrigir qualquer combinação linear dela com o mesmo $\mathcal{R}$ \cite[Teor.~10.2]{nielsen}. Assim, o \textbf{canal despolarizante} $\mathcal{E}_{\mathrm{dep}}(\rho)=(1-p)\rho+\frac{p}{3}(X\rho X+Y\rho Y+Z\rho Z)$ é representativo: corrigir $\{I,X,Y,Z\}$ corrige \emph{qualquer} canal de 1 qubit, derrubando a infidelidade sob ruído independente de $O(p)$ para $O(p^2)$ (até em canais não Pauli, como amortecimento de amplitude \cite{nielsen}).
+
+\paragraph{Degenerescência e limite quântico de Hamming.}
+Se $C$ é diagonal invertível, o código é \emph{não degenerado}; em Shor, cada trio $\{Z_{3b},Z_{3b+1},Z_{3b+2}\}$ forma um bloco $3\times 3$ de posto~1, reduzindo o posto de $C$ de $28$ para $22$ (verificação numérica e diagonalização de $C$ na Seção~4 e Fig.~3 do Notebook). Para um código não degenerado que protege $k$ qubits em $n$ contra até $t$ erros, alojar todos os $\binom{n}{w}3^w$ Paulis de peso $w\le t$ em subespaços ortogonais de dimensão $2^k$ dentro de $\mathbb{C}^{2^n}$ impõe o \textbf{limite quântico de Hamming} \cite{nielsen,gottesman,laflamme}:
+\begin{equation}
+  2^k \sum_{w=0}^{t} \binom{n}{w} 3^w \;\le\; 2^n.
+  \label{eq:hamming}
+\end{equation}
+Para $k=1, t=1$, temos $2(1+3n)\le 2^n$: falha até $n=4$ ($26>16$) e \textbf{satura em $n=5$ ($32=32$)}. Mesmo para códigos degenerados, o limite quântico de Singleton ($n\ge 4t+k$) exige $n\ge 5$ \cite{nielsen}. (Entre $n=9$ e $5$, a construção CSS a partir de códigos lineares clássicos fornece, por exemplo, o código de Steane $[[7,1,3]]$ \cite[\S~10.4]{nielsen}.)
+
+% ============================================================================
+\section{Formalismo estabilizador, código \texorpdfstring{$[[5,1,3]]$}{[[5,1,3]]} e extração de síndrome}
+\label{sec:stabilizer}
+% ============================================================================
+
+Como vetores em $\mathbb{C}^{2^n}$ crescem exponencialmente (no código de 5 qubits, cada palavra-código já tem 16 termos \cite{nielsen}), o \textbf{formalismo estabilizador} \cite{gottesman,terhal} descreve códigos por meio de poucos operadores.
+
+\subsection{Estabilizadores e síntese no código perfeito \texorpdfstring{$[[5,1,3]]$}{[[5,1,3]]}}
+\label{sec:five-qubit}
+
+A ideia aparece no par de Bell $\ket{\Phi^+}=(\ket{00}+\ket{11})/\sqrt{2}$ \cite[\S~10.5.1]{nielsen}, unicamente fixado (a menos de fase) por $\pauli{XX}$ e $\pauli{ZZ}$ ($S\ket{\Phi^+}=+\ket{\Phi^+}$). No \textbf{grupo de Pauli} $\mathcal{P}_n=\{\pm 1,\pm i\}\{I,X,Y,Z\}^{\otimes n}$, como Paulis distintas em $\{X,Y,Z\}$ anticomutam ($PQ=-QP$), quaisquer $A,B\in\mathcal{P}_n$ \emph{comutam se, e somente se, diferirem em um número \textbf{par} de posições não triviais} (ambas $\neq I$).
+
+Um código $[[n,k,d]]$ (duplos colchetes distinguem códigos quânticos dos clássicos $[n,k,d]$) é o autoespaço simultâneo $+1$ de um subgrupo abeliano $\mathcal{S}=\langle S_0,\dots,S_{r-1}\rangle\subset\mathcal{P}_n$ com $r=n-k$ geradores independentes e $-I^{\otimes n}\notin\mathcal{S}$:
+\begin{equation}
+  \mathcal{C} = \bigl\{\ket{\psi}\in(\mathbb{C}^2)^{\otimes n} : S_m\ket{\psi} = +\ket{\psi},\ \forall m=0,\dots,r-1\bigr\}.
+  \label{eq:stab}
+\end{equation}
+Cada gerador corta a dimensão pela metade ($\dim\mathcal{C}=2^{n-r}=2^k$). Um erro $E$ que \emph{anticomuta} com algum $S_m$ inverte seu autovalor para $-1$ e é detectado; já um operador que \emph{comuta} com todos preserva $\mathcal{C}$ --- se está em $\mathcal{S}$ (a menos de fase), age como identidade; senão, é um \emph{operador lógico} não trivial. A \textbf{distância} $d$ é o menor peso de um operador lógico não trivial, corrigindo até $t=\lfloor(d-1)/2\rfloor$ erros (pois $E_a^\dagger E_b$ tem peso $\le 2t<d$, satisfazendo~\eqref{eq:kl}).
+
+A síntese mínima contra $X$, $Z$ e $Y$ é o \textbf{código perfeito $[[5,1,3]]$} de Laflamme, Miquel, Paz e Zurek \cite{laflamme}, no qual as $2^4=16$ síndromes mapeiam bijetivamente a identidade e os $15$ erros de peso~1 (Tabela~\ref{tab:codes-overview}). Seus $r=4$ geradores cíclicos (o quinto deslocamento $\pauli{ZZXIX}$ iguala $S_0 S_1 S_2 S_3$) são
+\begin{equation}
+  S_0 = \pauli{XZZXI}, \qquad
+  S_1 = \pauli{IXZZX}, \qquad
+  S_2 = \pauli{XIXZZ}, \qquad
+  S_3 = \pauli{ZXIXZ},
+  \label{eq:five-stabs}
+\end{equation}
+com $X_L=X^{\otimes 5}$ e $Z_L=Z^{\otimes 5}$. Pela regra de paridade, $S_0$ e $S_1$ anticomutam só nas posições~1 e~3 (par $\Rightarrow[S_0,S_1]=0$). Pela posição~0 de $(S_0,\dots,S_3)=(X,I,X,Z)$, obtém-se $X_0\mapsto\texttt{0001}$, $Z_0\mapsto\texttt{1010}$ e $Y_0=iX_0Z_0\mapsto\texttt{0001}\oplus\texttt{1010}=\texttt{1011}$. Pelo enumerador dos $4^5=1024$ Paulis ($A_w^{(I)}=(1,15,0,60,135,45)$), a infidelidade despolarizante é $1-P_I(p)=10p^2+O(p^3)$, com $p^*\approx 13{,}76\%$ (contra $16p^2$ e $8{,}48\%$ de Shor). Codificador Clifford (16 portas), tabela das 16 síndromes, tomografia de Bloch e curvas Monte Carlo estão nas Seções~5--6 e Figs.~4--7 do Notebook.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Códigos no formalismo estabilizador e limiares analíticos de ganho $p^*$ em fidelidade de emaranhamento ($F_e(p^*)=1-p^*$; Notebook, Seções~5--6).}
+\label{tab:codes-overview}
+\begin{tabularx}{\linewidth}{@{}p{.17\linewidth}ccXp{.17\linewidth}p{.15\linewidth}@{}}
+\toprule
+Código & $[[n,k,d]]$ & Deg.? & Geradores estabilizadores $\mathcal{S}$ & Lógicos $(X_L, Z_L)$ & $p^*$ (canal) \\\midrule
+\emph{Bit-flip} (3q) & $[[3,1,1]]^*$ & Não & $\pauli{ZZI},\;\pauli{IZZ}$ & $\pauli{XXX},\;\pauli{ZII}$ & $0{,}5000$ ($X$) \\
+\emph{Phase-flip} (3q) & $[[3,1,1]]^*$ & Não & $\pauli{XXI},\;\pauli{IXX}$ & $\pauli{ZZZ},\;\pauli{XII}$ & $0{,}5000$ ($Z$) \\
+Shor (9q) & $[[9,1,3]]$ & Sim & 6 pares $ZZ$; $\pauli{XXXXXXIII}$, $\pauli{IIIXXXXXX}$ & $Z^{\otimes 9},\; X^{\otimes 9}$ & $0{,}0848$ (desp.) \\
+Perfeito (5q) & $[[5,1,3]]$ & Não & $\pauli{XZZXI}$, $\pauli{IXZZX}$, $\pauli{XIXZZ}$, $\pauli{ZXIXZ}$ & $X^{\otimes 5},\; Z^{\otimes 5}$ & $0{,}1376$ (desp.)$^\dagger$ \\\bottomrule
+\end{tabularx}
+\par\smallskip\raggedright\scriptsize
+$^*$Distância $d=1$ contra Paulis arbitrários (sem ganho no canal despolarizante); corrige $t=1$ no eixo indicado. Em Shor, $Z^{\otimes 9}\equiv Z_0Z_3Z_6$ e $X^{\otimes 9}\equiv X_0X_1X_2$ mód.\ $\mathcal{S}$ (peso~3). $^\dagger$Sob ruído puro $X$ ou $Z$, $p^*\approx 0{,}1311$. No canal despolarizante isotrópico, $F_{\mathrm{state}}=1-\frac{2}{3}(1-P_I)$ compara-se a $1-\frac{2}{3}p$ (mesmo $p^*$).
+\end{table}
+
+\subsection{Extração não destrutiva de síndrome via \emph{ancillas} e \emph{phase kickback}}
+\label{sec:ancilla}
+
+Para medir $S_k$ sem ler os dados \cite[\S~10.5.8]{nielsen}, acoplamos uma \emph{ancilla} em $\ket{0}_a$ e aplicamos $H_a\to\Lambda(S_k)\to H_a$, onde $\Lambda(S_k)=I\otimes\proj{0}_a+S_k\otimes\proj{1}_a$ (Figura~\ref{fig:ancilla-kickback}a):
+\begin{align}
+  \ket{\psi_{\mathrm{err}}}\ket{0}_a
+  &\xrightarrow{\;H_a\;}
+  \frac{\ket{\psi_{\mathrm{err}}}\ket{0}_a + \ket{\psi_{\mathrm{err}}}\ket{1}_a}{\sqrt{2}}
+  \xrightarrow{\;\Lambda(S_k)\;}
+  \frac{\ket{\psi_{\mathrm{err}}}\ket{0}_a + (S_k\ket{\psi_{\mathrm{err}}})\ket{1}_a}{\sqrt{2}} \nonumber\\
+  &\xrightarrow{\;H_a\;}
+  \left(\frac{I+S_k}{2}\ket{\psi_{\mathrm{err}}}\right)\ket{0}_a
+  + \left(\frac{I-S_k}{2}\ket{\psi_{\mathrm{err}}}\right)\ket{1}_a.
+  \label{eq:kickback}
+\end{align}
+Aqui $\Pi_\pm=(I\pm S_k)/2$ projetam nos autoespaços $\pm 1$ de $S_k$. Para um erro de Pauli $E$ com $S_k E=(-1)^{s_k}ES_k$, temos $S_k(E\ket{\psi_L})=(-1)^{s_k}E\ket{\psi_L}$: o sinal $(-1)^{s_k}$ ``retrocede'' para a fase relativa da \emph{ancilla} (\textbf{\emph{phase kickback}}), e o último $H_a$ converte $\ket{+}\mapsto\ket{0}_a$ ($s_k=0$) ou $\ket{-}\mapsto\ket{1}_a$ ($s_k=1$).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.88]
+  % (a) Circuito geral
+  \node[font=\footnotesize\bfseries, anchor=west] at (-0.65, 1.84) {(a) Medição indireta de $S_k$};
+  \draw[thick, black!80] (1.05, 1.18) -- (5.3, 1.18);
+  \node[anchor=east, font=\footnotesize] at (0.96, 1.18) {$\ket{0}_a$};
+  \draw[very thick, qeccblue] (1.05, 0.22) -- (6.05, 0.22);
+  \draw[thick, qeccblue] (1.36, 0.10) -- (1.50, 0.34);
+  \node[font=\scriptsize, color=qeccblue, below] at (1.43, 0.10) {$n$};
+  \node[anchor=east, font=\footnotesize] at (0.96, 0.22) {$\ket{\psi_{\mathrm{err}}}$};
+  \node[rectangle, rounded corners=1.5pt, draw=qeccteal, fill=qecctealbg, thick, minimum size=0.43cm, font=\scriptsize\bfseries] at (2.08, 1.18) {$H$};
+  \draw[thick, qeccblue] (3.26, 1.18) -- (3.26, 0.45);
+  \fill[qeccblue] (3.26, 1.18) circle (0.075);
+  \node[rectangle, rounded corners=1.5pt, draw=qeccblue, fill=qeccbg, thick, minimum width=0.68cm, minimum height=0.45cm, font=\scriptsize\bfseries] at (3.26, 0.22) {$S_k$};
+  \node[rectangle, rounded corners=1.5pt, draw=qeccteal, fill=qecctealbg, thick, minimum size=0.43cm, font=\scriptsize\bfseries] at (4.45, 1.18) {$H$};
+  \draw[thick, qeccamber, fill=qeccamberbg, rounded corners=1.5pt] (5.3, 0.94) rectangle (5.88, 1.42);
+  \draw[thick, black!85] (5.40, 1.07) arc (180:0:0.18);
+  \draw[thick, ->, >=stealth, black!85] (5.58, 1.07) -- (5.75, 1.32);
+  \node[anchor=west, font=\scriptsize\bfseries, color=qeccamber] at (5.95, 1.18) {$s_k\in\{0,1\}$};
+
+  % (b) Simplificação para Z
+  \node[font=\footnotesize\bfseries, anchor=west] at (7.95, 1.84) {(b) Simplificação para termos $Z$};
+  \draw[thick, black!80] (8.7, 1.18) -- (11.28, 1.18);
+  \draw[thick, black!80] (8.7, 0.22) -- (11.28, 0.22);
+  \node[anchor=east, font=\scriptsize] at (8.63, 1.18) {$a$};
+  \node[anchor=east, font=\scriptsize] at (8.63, 0.22) {$q$};
+  \node[rectangle, rounded corners=1.5pt, draw=qeccteal, fill=qecctealbg, thick, minimum size=0.39cm, font=\scriptsize\bfseries] at (9.28, 1.18) {$H$};
+  \draw[thick, qeccblue] (10.0, 1.18) -- (10.0, 0.22);
+  \fill[qeccblue] (10.0, 1.18) circle (0.07);
+  \fill[qeccblue] (10.0, 0.22) circle (0.07);
+  \node[rectangle, rounded corners=1.5pt, draw=qeccteal, fill=qecctealbg, thick, minimum size=0.39cm, font=\scriptsize\bfseries] at (10.72, 1.18) {$H$};
+  \node[font=\normalsize\bfseries] at (11.72, 0.70) {$=$};
+  \draw[thick, black!80] (12.16, 1.18) -- (13.75, 1.18);
+  \draw[thick, black!80] (12.16, 0.22) -- (13.75, 0.22);
+  \draw[thick, qeccblue] (12.96, 0.22) -- (12.96, 1.18);
+  \fill[qeccblue] (12.96, 0.22) circle (0.07);
+  \draw[thick, qeccblue, fill=white] (12.96, 1.18) circle (0.145);
+  \draw[thick, qeccblue] (12.815, 1.18) -- (13.105, 1.18);
+  \draw[thick, qeccblue] (12.96, 1.035) -- (12.96, 1.325);
+\end{tikzpicture}
+\caption{\textbf{(a)}~Medição indireta de $S_k$ via \emph{ancilla} (Fig.~10.13 de \cite{nielsen}). \textbf{(b)}~A identidade $H_a\,\mathrm{CZ}_{a,q}\,H_a=\mathrm{CNOT}_{q\to a}$ simplifica o \emph{bit-flip} para duas \texttt{CNOT}s dos dados à \emph{ancilla} (Fig.~10.15 de \cite{nielsen}).}
+\label{fig:ancilla-kickback}
+\end{figure}
+
+Como $E\ket{0_L}$ e $E\ket{1_L}$ compartilham o mesmo autovalor $(-1)^{s_k}$, após os $r$ circuitos dados e \emph{ancillas} saem \textbf{desemaranhados} (pureza $\Tr(\rho_{\mathrm{anc}}^2)=1$; Seção~5 do Notebook):
+\begin{equation}
+  \bigl(E(\alpha\ket{0_L}+\beta\ket{1_L})\bigr)\otimes\ket{s_0 s_1\cdots s_{r-1}}_{\mathrm{anc}}.
+  \label{eq:factorized}
+\end{equation}
+Medir as \emph{ancillas} preserva $(\alpha,\beta)$ (e, sob erro contínuo~\eqref{eq:pauli-superpos}, projeta em um único ramo discreto). Na decomposição de $\Lambda(S_k)$, termos $X$ usam \texttt{CNOT} e termos $Z$ usam \texttt{CZ} ($\ket{c,t}\mapsto(-1)^{ct}\ket{c,t}$), simplificados no \emph{bit-flip} pela Figura~\ref{fig:ancilla-kickback}b. A síndrome $s$ vai a um \emph{decodificador} clássico cuja correção $R_s$ é aplicada via \emph{feed-forward} clássico ou rastreada em software via \emph{Pauli frame} \cite{terhal,fowler}.
+
+% ============================================================================
+\section{Tolerância a falhas e desenvolvimentos recentes}
+\label{sec:ftqc}
+% ============================================================================
+
+Em hardware real, portas de síndrome também falham e podem propagar erros da \emph{ancilla} para vários qubits de dados \cite[\S~10.6]{nielsen}. Circuitos \textbf{tolerantes a falhas} contêm essa propagação com \emph{portas transversais}, \emph{flag qubits} ou esquemas de Shor e Steane \cite{terhal}. Pelo \textbf{teorema do limiar}, sob ruído suficientemente local existe uma taxa crítica $p_{\mathrm{th}}>0$ abaixo da qual o erro lógico cai a qualquer $\epsilon>0$ com sobrecarga \emph{polilogarítmica} \cite{nielsen,aharonov,terhal} (diferente do \emph{break-even} $p^*$ da Tabela~\ref{tab:codes-overview}, válido para um código de distância fixa, $p_{\mathrm{th}}$ refere-se a famílias escaláveis com portas ruidosas ao crescer $d$). Quatro frentes destacam-se recentemente:
+
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\topsep}{1.5pt}
+  \item \textbf{\emph{Surface codes} abaixo do limiar:} padrão em chips planares, usam estabilizadores locais $X,Z$ de peso $\le 4$ e atingem $p_{\mathrm{th}}\approx 0{,}5\%$--$1\%$ \cite{fowler}. Abaixo do limiar, $\epsilon_L(d)\approx A(p/p_{\mathrm{th}})^{(d+1)/2}$, avaliado por $\Lambda=\epsilon_L(d)/\epsilon_L(d+2)>1$. No processador Willow (105 qubits), a Google Quantum AI alcançou $\Lambda=2{,}14\pm 0{,}02$, taxa lógica $(0{,}143\pm 0{,}003)\%$ por ciclo em $d=7$ (101 qubits físicos, $2{,}4\pm 0{,}3\times$ o melhor qubit físico) e decodificação em tempo real por $10^6$ ciclos em $d=5$ (latência média $63\,\mu\mathrm{s}$, ciclo de $1{,}1\,\mu\mathrm{s}$) \cite{google}.
+  \item \textbf{Átomos neutros reconfiguráveis:} Bluvstein \emph{et al.}\ manipularam até 280 átomos de $^{87}\mathrm{Rb}$ com pinças ópticas \cite{bluvstein}, operando até 48 qubits lógicos em blocos $[[8,3,2]]$, códigos de cor, \emph{surface codes}, portas transversais e \emph{feed-forward}. Com $d=2$ ($t=0$), $[[8,3,2]]$ realiza \emph{detecção} (não correção completa) de erros de peso~1, mas comprova operações lógicas paralelas com conectividade dinâmica.
+  \item \textbf{Códigos qLDPC (\emph{bivariate bicycle}):} códigos locais em 2D satisfazem $kd^2=O(n)$ \cite{bpt}, encarecendo \emph{surface codes}. Relaxando a localidade com verificações esparsas de peso~6 em duas camadas planares, Bravyi \emph{et al.}\ propuseram o código $[[144,12,12]]$ (288 qubits físicos com \emph{ancillas}) \cite{bravyi}, com $p_{\mathrm{th}}\approx 0{,}7\%$ em simulação e cerca de $10\times$ menos qubits que \emph{surface codes} equivalentes.
+  \item \textbf{\emph{Cat qubits} bosônicos (ruído enviesado):} codificam $\ket{0_L}\simeq\ket{\alpha}$ e $\ket{1_L}\simeq\ket{-\alpha}$ em cavidades de micro-ondas; como $|\braket{\alpha}{-\alpha}|=e^{-2|\alpha|^2}$, \emph{bit-flips} são suprimidos exponencialmente ($>10\,\mathrm{s}$ de tempo de vida \cite{reglade}). Putterman \emph{et al.}\ concatenaram \emph{cat qubits} com um código de repetição externo contra \emph{phase-flip} \cite{putterman} --- retomando, em hardware atual, a lógica da Seção~\ref{sec:pf3}.
+\end{itemize}
+
+% ============================================================================
+\section{Considerações finais}
+\label{sec:conclusion}
+% ============================================================================
+
+A QECC supera a não clonagem (emaranhamento), o colapso direto (\emph{ancillas} e \emph{phase kickback}) e os erros contínuos (discretização em $\{I,X,Y,Z\}$ e condições de Knill--Laflamme), unificando a jornada dos códigos de 3 qubits e de Shor $[[9,1,3]]$ ao código perfeito $[[5,1,3]]$ que satura o limite de Hamming. Os avanços em \emph{surface codes}, átomos neutros, qLDPC e \emph{cat qubits} mostram a convergência entre melhorias físicas e arquiteturas eficientes. Todos os circuitos completos, testes de degenerescência, diagonalização de $C$, tabela das 16 síndromes, enumerador de 1024 Paulis, tomografia na esfera de Bloch e simulações Monte Carlo de $p^*$ e $O(p^2)$ podem ser reproduzidos em \texttt{notebooks/seminar\_qecc.ipynb} (Seções~1--6).
+
+% ============================================================================
+\begin{thebibliography}{99}
+\footnotesize
+\setlength{\itemsep}{0.3pt}
+\setlength{\parskip}{0pt}
+
+\bibitem{nielsen} M. A. Nielsen e I. L. Chuang. \emph{Quantum Computation and Quantum Information}. 10th Anniversary Edition. Cambridge University Press, 2010. \doi{10.1017/CBO9780511976667}.
+
+\bibitem{shor} P. W. Shor. Scheme for reducing decoherence in quantum computer memory. \emph{Physical Review A}, 52, R2493--R2496, 1995. \doi{10.1103/PhysRevA.52.R2493}.
+
+\bibitem{terhal} B. M. Terhal. Quantum error correction for quantum memories. \emph{Reviews of Modern Physics}, 87, 307--346, 2015. \doi{10.1103/RevModPhys.87.307}.
+
+\bibitem{wootters} W. K. Wootters e W. H. Zurek. A single quantum cannot be cloned. \emph{Nature}, 299, 802--803, 1982. \doi{10.1038/299802a0}.
+
+\bibitem{dieks} D. Dieks. Communication by EPR devices. \emph{Physics Letters A}, 92, 271--272, 1982. \doi{10.1016/0375-9601(82)90084-6}.
+
+\bibitem{gottesman} D. Gottesman. \emph{Stabilizer Codes and Quantum Error Correction}. Tese de doutorado, California Institute of Technology, 1997. \href{https://arxiv.org/abs/quant-ph/9705052}{arXiv:quant-ph/9705052}.
+
+\bibitem{knill} E. Knill e R. Laflamme. Theory of quantum error-correcting codes. \emph{Physical Review A}, 55, 900--911, 1997. \doi{10.1103/PhysRevA.55.900}.
+
+\bibitem{laflamme} R. Laflamme, C. Miquel, J. P. Paz e W. H. Zurek. Perfect quantum error correcting code. \emph{Physical Review Letters}, 77, 198--201, 1996. \doi{10.1103/PhysRevLett.77.198}.
+
+\bibitem{fowler} A. G. Fowler, M. Mariantoni, J. M. Martinis e A. N. Cleland. Surface codes: Towards practical large-scale quantum computation. \emph{Physical Review A}, 86, 032324, 2012. \doi{10.1103/PhysRevA.86.032324}.
+
+\bibitem{aharonov} D. Aharonov e M. Ben-Or. Fault-tolerant quantum computation with constant error rate. \emph{SIAM Journal on Computing}, 38, 1207--1282, 2008. \doi{10.1137/S0097539799359385}.
+
+\bibitem{google} Google Quantum AI and Collaborators. Quantum error correction below the surface code threshold. \emph{Nature}, 638, 920--926, 2025. \doi{10.1038/s41586-024-08449-y}.
+
+\bibitem{bluvstein} D. Bluvstein et al. Logical quantum processor based on reconfigurable atom arrays. \emph{Nature}, 626, 58--65, 2024. \doi{10.1038/s41586-023-06927-3}.
+
+\bibitem{bpt} S. Bravyi, D. Poulin e B. Terhal. Tradeoffs for reliable quantum information storage in 2D systems. \emph{Physical Review Letters}, 104, 050503, 2010. \doi{10.1103/PhysRevLett.104.050503}.
+
+\bibitem{bravyi} S. Bravyi et al. High-threshold and low-overhead fault-tolerant quantum memory. \emph{Nature}, 627, 778--782, 2024. \doi{10.1038/s41586-024-07107-7}.
+
+\bibitem{reglade} U. Réglade et al. Quantum control of a cat qubit with bit-flip times exceeding ten seconds. \emph{Nature}, 629, 778--783, 2024. \doi{10.1038/s41586-024-07294-3}.
+
+\bibitem{putterman} H. Putterman et al. Hardware-efficient quantum error correction via concatenated bosonic qubits. \emph{Nature}, 638, 927--934, 2025. \doi{10.1038/s41586-025-08642-7}.
+
+\end{thebibliography}
+
+\end{document}
